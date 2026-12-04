@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Watch Party – Netflix, Prime Video, YouTube & HBO Max",
   "short_name": "Watch Party",
-  "version": "1.4.0",
+  "version": "1.4.1",
   "description": "Netflix, Prime Video, YouTube & HBO Max synchron mit Freunden schauen – oder per Link/QR-Code live auf Handys streamen und von dort steuern.",
   "minimum_chrome_version": "116",
   "icons": {

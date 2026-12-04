@@ -74,7 +74,7 @@
   let activeTab = null;
   let state = null;
   let streamState = { status: 'idle', viewers: [] };
-  let streamOptions = { quality: '1440', allowControl: true, allowRemote: true, localAudio: true };
+  let streamOptions = { quality: '1080', allowControl: true, allowRemote: true, localAudio: true };
   let busy = false;
   let messageTimer = null;
   let lastQrUrl = null;
@@ -532,7 +532,9 @@
         : 'Öffne zuerst den Tab, den du streamen willst.';
       if (current.error && (current.status === 'ended' || current.status === 'error')) showMessage(current.error, 'error');
     } else {
-      els.streamTabHint.textContent = '';
+      els.streamTabHint.textContent = current.autoQuality
+        ? `Dein PC kommt nicht ganz hinterher – sendet automatisch ${current.autoQuality}p, damit es flüssig bleibt.`
+        : '';
     }
 
     if (current.settings) {
@@ -824,7 +826,7 @@
     els.serverUrl.value = stored.serverUrl || DEFAULT_SERVER_URL;
     if (stored.streamOptions && typeof stored.streamOptions === 'object') {
       streamOptions = {
-        quality: STREAM_QUALITIES.includes(stored.streamOptions.quality) ? stored.streamOptions.quality : '1440',
+        quality: STREAM_QUALITIES.includes(stored.streamOptions.quality) ? stored.streamOptions.quality : '1080',
         allowControl: stored.streamOptions.allowControl !== false,
         allowRemote: stored.streamOptions.allowRemote !== false,
         localAudio: stored.streamOptions.localAudio !== false,

@@ -18,14 +18,25 @@
 
   const CAPTURE = Object.freeze({ maxWidth: 2560, maxHeight: 1440, maxFrameRate: 30 });
   const PRESETS = Object.freeze({
-    1440: { height: 1440, maxBitrate: 12_000_000 },
-    1080: { height: 1080, maxBitrate: 7_000_000 },
-    720: { height: 720, maxBitrate: 3_500_000 },
-    480: { height: 480, maxBitrate: 1_500_000 },
+    1440: { height: 1440, width: 2560, maxBitrate: 12_000_000 },
+    1080: { height: 1080, width: 1920, maxBitrate: 7_000_000 },
+    720: { height: 720, width: 1280, maxBitrate: 3_500_000 },
+    480: { height: 480, width: 854, maxBitrate: 1_500_000 },
   });
   const HOST_QUALITIES = ['1440', '1080', '720'];
+  const DEFAULT_QUALITY = '1080';
   const AUDIO_BITRATE = 192_000;
-  const START_BITRATE_KBPS = 4000;
+  const START_BITRATE_KBPS = 2500;
+  // Schwacher PC: Kommt die Aufnahme/der Encoder nicht hinterher, automatisch eine Stufe
+  // kleiner aufnehmen (flüssig ist wichtiger als scharf). Nie unter 720p.
+  const WATCHDOG_MS = 3000;
+  const WATCHDOG_STRIKES = 3;
+  const MIN_SMOOTH_FPS = 20;
+  const AUTO_STEPS = [1440, 1080, 720];
+  // Schwache PCs (z. B. 2 Kerne / 4 Threads): gleich in 720p starten – am Handy kaum ein
+  // Unterschied, aber Aufnahme + Encoder schaffen wieder volle Bildrate.
+  const WEAK_PC_THREADS = 4;
+  const WEAK_PC_CAP = 720;
   const VIDEO_CODEC_ORDER = ['video/H264', 'video/VP9', 'video/VP8', 'video/AV1'];
   // Render Free schläft nach 15 min ohne Anfragen; das Aufwachen dauert bis zu ~1 Minute.
   const CONNECT_TIMEOUT_MS = 90_000;
@@ -46,9 +57,14 @@
     maxViewers: null,
     tabId: null,
     stream: null,
-    settings: { allowControl: true, allowRemote: true, quality: '1440', localAudio: true, hostName: 'PC', avatar: '', linkBase: null },
+    settings: { allowControl: true, allowRemote: true, quality: DEFAULT_QUALITY, localAudio: true, hostName: 'PC', avatar: '', linkBase: null },
     links: { base: null, lanBases: [], isLocal: false, publicUrl: null },
     capture: { width: 0, height: 0, fps: 0 },
+    /** echte Tab-Aufnahme (nicht der Test-Stream der E2E-Tests) – nur dann Größe/Wächter anpassen */
+    tabCapture: false,
+    /** automatische Obergrenze (Höhe), wenn der PC nicht hinterherkommt; null = keine */
+    autoCap: null,
+    strikes: 0,
     /** @type {Map<string, any>} viewerId -> Peer-Eintrag */
     viewers: new Map(),
     socket: null,
@@ -155,15 +171,20 @@
     }
   }
 
+  /** Höchste Stufe, die der PC gerade sendet: Einstellung im Popup, ggf. automatisch gedeckelt. */
+  function hostHeight() {
+    const chosen = (PRESETS[state.settings.quality] || PRESETS[DEFAULT_QUALITY]).height;
+    return state.autoCap ? Math.min(chosen, state.autoCap) : chosen;
+  }
+
   function targetHeight(entry) {
-    const hostHeight = (PRESETS[state.settings.quality] || PRESETS[1440]).height;
     const viewerHeight = entry.quality && entry.quality !== 'auto' && PRESETS[entry.quality] ? PRESETS[entry.quality].height : Infinity;
-    return Math.min(hostHeight, viewerHeight);
+    return Math.min(hostHeight(), viewerHeight);
   }
 
   function videoEncoding(entry) {
     const height = targetHeight(entry);
-    const preset = PRESETS[height] || PRESETS[1440];
+    const preset = PRESETS[height] || PRESETS[DEFAULT_QUALITY];
     const sourceHeight = state.capture.height || height;
     const scale = Math.max(1, sourceHeight / height);
     return {
@@ -210,6 +231,7 @@
       tabId: state.tabId,
       settings: { ...state.settings },
       capture: { ...state.capture },
+      autoQuality: state.autoCap ? String(state.autoCap) : null,
       blackScreen: state.blackScreen,
       controllable: mediaFresh() && state.media.hasVideo !== false,
       media: state.media ? { ...state.media } : null,
@@ -284,19 +306,79 @@
   /* Aufnahme                                                            */
   /* ================================================================== */
 
+  /**
+   * Nur so groß aufnehmen, wie gesendet wird: Eine 1440p-Aufnahme, die danach auf
+   * 1080p verkleinert wird, kostet auf schwachen PCs die halbe Bildrate.
+   */
+  function captureSize() {
+    const preset = PRESETS[hostHeight()] || PRESETS[DEFAULT_QUALITY];
+    return { width: Math.min(preset.width, CAPTURE.maxWidth), height: Math.min(preset.height, CAPTURE.maxHeight) };
+  }
+
   async function captureTab(streamId) {
+    const size = captureSize();
     return navigator.mediaDevices.getUserMedia({
       audio: { mandatory: { chromeMediaSource: 'tab', chromeMediaSourceId: streamId } },
       video: {
         mandatory: {
           chromeMediaSource: 'tab',
           chromeMediaSourceId: streamId,
-          maxWidth: CAPTURE.maxWidth,
-          maxHeight: CAPTURE.maxHeight,
+          maxWidth: size.width,
+          maxHeight: size.height,
           maxFrameRate: CAPTURE.maxFrameRate,
         },
       },
     });
+  }
+
+  /** Aufnahmegröße an die aktuelle Stufe anpassen (nach Qualitätswechsel oder Wächter). */
+  async function applyCaptureSize() {
+    const [track] = state.tabCapture && state.stream ? state.stream.getVideoTracks() : [];
+    if (track) {
+      const size = captureSize();
+      try {
+        await track.applyConstraints({ width: { max: size.width }, height: { max: size.height }, frameRate: { max: CAPTURE.maxFrameRate } });
+      } catch (error) {
+        console.warn('[WatchParty] Aufnahmegröße nicht geändert', error);
+      }
+    }
+    readCaptureSize();
+    for (const entry of state.viewers.values()) applyEncoding(entry);
+    publish();
+  }
+
+  /**
+   * Wächter: Begrenzt der Prozessor den Encoder oder liefert die Aufnahme bei laufendem
+   * Film zu wenige Bilder, wird nach 3 Messungen in Folge eine Stufe kleiner aufgenommen.
+   */
+  async function watchdog() {
+    if (!state.tabCapture || state.status !== 'live' || state.viewers.size === 0) {
+      state.strikes = 0;
+      return;
+    }
+    const playing = mediaFresh() && state.media.paused === false && state.media.buffering !== true;
+    let struggling = false;
+    for (const entry of state.viewers.values()) {
+      if (!entry.pc || entry.connection !== 'connected') continue;
+      try {
+        const report = await entry.pc.getStats(entry.videoSender ? entry.videoSender.track : null);
+        report.forEach((stat) => {
+          if (stat.type === 'outbound-rtp' && stat.kind === 'video' && stat.qualityLimitationReason === 'cpu') struggling = true;
+          if (playing && stat.type === 'media-source' && stat.kind === 'video' && Number.isFinite(stat.framesPerSecond) && stat.framesPerSecond > 0 && stat.framesPerSecond < MIN_SMOOTH_FPS) struggling = true;
+        });
+      } catch {
+        /* Statistik optional */
+      }
+    }
+    state.strikes = struggling ? state.strikes + 1 : 0;
+    if (state.strikes < WATCHDOG_STRIKES) return;
+    state.strikes = 0;
+    const current = hostHeight();
+    const next = AUTO_STEPS.find((height) => height < current);
+    if (!next) return;
+    state.autoCap = next;
+    console.info(`[WatchParty] PC kommt nicht hinterher – sende jetzt ${next}p, damit es flüssig bleibt.`);
+    await applyCaptureSize();
   }
 
   function readCaptureSize() {
@@ -432,7 +514,8 @@
     const params = sender.getParameters();
     if (!params.encodings || params.encodings.length === 0) return;
     Object.assign(params.encodings[0], videoEncoding(entry));
-    params.degradationPreference = 'balanced';
+    // Filme: lieber kurz unschärfer als ruckelig – bei Engpass Auflösung senken, nicht die Bildrate.
+    params.degradationPreference = 'maintain-framerate';
     try {
       await sender.setParameters(params);
     } catch {
@@ -860,6 +943,9 @@
     state.homeLink = false;
     state.chat = Array.isArray(history) ? history.filter((message) => message && message.type === 'user').slice(-CHAT_KEEP) : [];
     state.media = null;
+    state.tabCapture = !mediaStream;
+    state.autoCap = state.tabCapture && (navigator.hardwareConcurrency || 8) <= WEAK_PC_THREADS ? WEAK_PC_CAP : null;
+    state.strikes = 0;
     publish();
     try {
       state.stream = mediaStream || (await captureTab(streamId));
@@ -897,6 +983,9 @@
           sendMedia();
           if (!mediaFresh()) publish();
         }, 2000),
+        setInterval(() => {
+          watchdog();
+        }, WATCHDOG_MS),
       );
       if (!state.links.isLocal) {
         state.timers.push(
@@ -955,7 +1044,10 @@
     state.settings = normalizeSettings(input);
     if (previous.localAudio !== state.settings.localAudio) setupLocalAudio();
     if (previous.quality !== state.settings.quality) {
-      for (const entry of state.viewers.values()) applyEncoding(entry);
+      // Bewusste Wahl im Popup gilt – der Wächter prüft danach neu.
+      state.autoCap = null;
+      state.strikes = 0;
+      await applyCaptureSize();
     }
     if (previous.allowControl !== state.settings.allowControl) {
       await emitAck('host:settings', { allowControl: state.settings.allowControl });
@@ -1045,9 +1137,15 @@
       for (const entry of state.viewers.values()) {
         if (!entry.pc) continue;
         const report = await entry.pc.getStats(entry.videoSender ? entry.videoSender.track : null);
+        let sourceFps = null;
+        report.forEach((stat) => {
+          if (stat.type === 'media-source' && stat.kind === 'video') sourceFps = stat.framesPerSecond ?? null;
+        });
         report.forEach((stat) => {
           if (stat.type !== 'outbound-rtp' || stat.kind !== 'video') return;
           result.push({
+            sourceFps,
+            autoCap: state.autoCap,
             viewer: entry.info.name,
             encoder: stat.encoderImplementation || null,
             hardware: stat.powerEfficientEncoder ?? null,

@@ -213,7 +213,8 @@ Am Handy: Knopf **Vollbild** (oben rechts) → nur noch das Video, Chat weg, And
 ### 4.2 Bild, Ton & Verzögerung
 
 - **Bild und Ton gleichzeitig:** Beide Spuren laufen im selben WebRTC-Stream; der Browser am Handy spielt sie lippensynchron ab.
-- **Qualität:** Aufnahme bis 2560×1440 bei 30 fps. Datenrate pro Handy: 1440p bis 12 Mbit/s, 1080p bis 7, 720p bis 3,5, „Sparen“ (480p) bis 1,5 Mbit/s. Jedes Handy kann für sich eine niedrigere Stufe wählen, ohne die anderen zu beeinflussen. Bei schwachem WLAN regelt WebRTC automatisch herunter.
+- **Qualität:** Standard 1080p (wählbar 1440p / 1080p / 720p) bei bis zu 30 fps – aufgenommen wird nur so groß, wie gesendet wird. Datenrate pro Handy: 1440p bis 12 Mbit/s, 1080p bis 7, 720p bis 3,5, „Sparen“ (480p) bis 1,5 Mbit/s. Jedes Handy kann für sich eine niedrigere Stufe wählen, ohne die anderen zu beeinflussen.
+- **Flüssig vor scharf:** Bei knappem Netz wird das Bild kurz unschärfer statt ruckelig (die Bildrate bleibt). Schwache PCs (≤ 4 Threads, z. B. Pentium/Celeron) starten automatisch in 720p; kommt der PC trotzdem nicht hinterher (Prozessor am Limit oder Aufnahme unter 20 fps), geht er von selbst eine Stufe herunter – das Popup zeigt das an. Eine bewusste Wahl im Popup hebt das wieder auf.
 - **Verzögerung:** WebRTC ist auf Echtzeit ausgelegt (kein Puffern wie bei YouTube). Im WLAN liegt das Bild am Handy typischerweise nur Bruchteile einer Sekunde hinter dem PC; die Anzeige „Verzögerung“ im Handy-Menü schätzt den Netzwerk- und Pufferanteil. Ein Druck auf Pause am Handy hält den PC sofort an.
 - **PC-Upload zählt:** Jedes Handy bekommt einen eigenen Stream. 2 Handys in 1440p brauchen bis zu ~24 Mbit/s – im WLAN kein Problem, über Mobilfunk (Upload deines Internetanschlusses!) besser 1080p oder 720p wählen.
 
