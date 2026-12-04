@@ -140,7 +140,24 @@ async function main() {
       assert(clockA === clockB, `Uhren laufen auseinander: ${clockA} / ${clockB}`);
       assert(/^0:0[1-4]$/.test(clockA), `Uhr: ${clockA}`);
       assert((await text(a, '#play-label')) === 'Pause', 'Knopf sollte „Pause“ zeigen');
-      await shot(b, '4-laeuft-android');
+    });
+
+    await check('Kino-Modus geht beim Start von allein an: Platz für den Film, Pause und Chat auf einem Bildschirm', async () => {
+      for (const page of [a, b]) {
+        await page.waitForFunction(() => document.getElementById('app').classList.contains('is-kino'));
+        assert(await page.locator('#pip-zone').isVisible(), 'Platz für Bild-in-Bild fehlt');
+        assert(await page.locator('.what').isHidden(), 'App-Auswahl sollte weg sein');
+        assert(await page.locator('#btn-play').isVisible(), 'Pause-Knopf fehlt');
+        assert(await page.locator('#chat-input').isVisible(), 'Chat fehlt');
+        // alles ohne Scrollen sichtbar
+        const fits = await page.evaluate(() => {
+          const bottom = document.getElementById('chat-input').getBoundingClientRect().bottom;
+          return bottom <= window.innerHeight + 1 && document.scrollingElement.scrollHeight <= window.innerHeight + 1;
+        });
+        assert(fits, 'Kino-Modus passt nicht auf einen Bildschirm');
+      }
+      assert((await b.locator('#pip-open').getAttribute('href')) === 'https://play.hbomax.com/video/watch/aaa/bbb', 'App-Knopf im Kino');
+      await shot(b, '4-kino-laeuft-android');
     });
 
     await check('Lena pausiert: iPhone bekommt Hinweis mit Zeit', async () => {
@@ -150,7 +167,8 @@ async function main() {
       assert(title.includes('Lena hat pausiert'), title);
       const sub = await text(a, '#flash-sub');
       assert(/Bei 0:0\d/.test(sub), sub);
-      assert((await text(a, '#status')) === 'Pausiert', 'Status');
+      assert((await a.locator('#status').textContent()) === 'Pausiert', 'Status');
+      assert((await text(a, '#play-label')) === 'Weiter', await text(a, '#play-label'));
       assert(await b.locator('#flash').isHidden(), 'Wer selbst pausiert, bekommt keinen Hinweis');
       await shot(a, '5-pause-hinweis-iphone');
       await a.locator('#flash-ok').click();
@@ -165,20 +183,21 @@ async function main() {
       await b.locator('#chat-form button[type=submit]').click();
       await a.waitForFunction(() => document.getElementById('messages').innerText.includes('ok bin gleich zurück'));
       assert((await a.locator('#chat-input').inputValue()) === '', 'Eingabe nicht geleert');
+      await shot(a, '6-kino-chat-iphone');
     });
 
-    await check('Zeit eintippen (42:13): beide springen, Android bekommt Hinweis', async () => {
-      await a.locator('#btn-settime').click();
+    await check('Zeit eintippen über die Uhr (42:13): beide springen, Android bekommt Hinweis', async () => {
+      await a.locator('#clock').click();
+      await a.locator('#time-input').waitFor({ state: 'visible' });
       await a.locator('#time-input').fill('42:13');
       await a.locator('#time-input').press('Enter');
       await b.locator('#flash').waitFor({ state: 'visible', timeout: 2000 });
       assert((await text(b, '#flash-title')).includes('springt auf 42:13'), await text(b, '#flash-title'));
       await b.waitForFunction(() => document.getElementById('clock').textContent === '42:13');
       assert((await text(a, '#clock')) === '42:13', 'iPhone-Uhr');
-      assert((await text(b, '#play-label')) === 'Gemeinsam weiter', await text(b, '#play-label'));
-      await shot(b, '6-sprung-hinweis-android');
+      assert((await text(b, '#play-label')) === 'Weiter', await text(b, '#play-label'));
+      await shot(b, '7-sprung-hinweis-android');
       await b.locator('#flash-ok').click();
-      await shot(b, '7-chat-android');
     });
 
     await check('−10 / +10 Sekunden', async () => {
@@ -194,9 +213,36 @@ async function main() {
       await b.reload();
       await b.locator('#room').waitFor({ state: 'visible', timeout: 5000 });
       assert((await text(b, '#room-code')).trim() === code, 'falscher Raum');
-      assert((await text(b, '#title-label')) === 'Dune: Prophecy', 'Film fehlt');
+      assert((await b.locator('#title-label').textContent()) === 'Dune: Prophecy', 'Film fehlt');
       assert((await text(b, '#messages')).includes('Pizza ist da'), 'Chat fehlt');
+      assert(await b.evaluate(() => document.getElementById('app').classList.contains('is-kino')), 'Kino-Modus nach Neuladen weg');
       await a.waitForFunction(() => document.querySelectorAll('#members .avatar:not(.is-off)').length === 2);
+    });
+
+    await check('Kino-Modus aus- und wieder einschalten', async () => {
+      await a.locator('#btn-kino').click();
+      await a.locator('.what').waitFor({ state: 'visible' });
+      assert(await a.locator('#pip-zone').isHidden(), 'Bild-in-Bild-Platz sollte weg sein');
+      assert((await text(a, '#play-label')) === 'Gemeinsam weiter', await text(a, '#play-label'));
+      assert((await text(a, '#kino-label')) === 'Kino', await text(a, '#kino-label'));
+      await a.locator('#btn-kino').click();
+      await a.locator('#pip-zone').waitFor({ state: 'visible' });
+      assert((await text(a, '#kino-label')) === 'Mehr', await text(a, '#kino-label'));
+    });
+
+    await check('Handy quer: Film links, Pause und Chat rechts', async () => {
+      await b.setViewportSize({ width: 892, height: 412 });
+      await b.waitForTimeout(200);
+      const layout = await b.evaluate(() => {
+        const pip = document.getElementById('pip-zone').getBoundingClientRect();
+        const chat = document.getElementById('chat-input').getBoundingClientRect();
+        return { pipRight: pip.right, chatLeft: chat.left, pipHeight: pip.height, chatBottom: chat.bottom, h: window.innerHeight };
+      });
+      assert(layout.chatLeft >= layout.pipRight, `Chat liegt nicht neben dem Film: ${JSON.stringify(layout)}`);
+      assert(layout.pipHeight > 300, `Film-Platz zu klein: ${JSON.stringify(layout)}`);
+      assert(layout.chatBottom <= layout.h + 1, 'Chat-Eingabe nicht sichtbar');
+      await shot(b, '8-kino-quer-android');
+      await b.setViewportSize(ANDROID.viewport);
     });
 
     await check('Weiterschauen nach Pause: wieder Countdown', async () => {

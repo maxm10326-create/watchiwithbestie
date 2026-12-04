@@ -13,7 +13,7 @@
     <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
     <link rel="apple-touch-icon" href="/static/icon-180.png">
     <link rel="manifest" href="/static/sync.webmanifest">
-    <link rel="stylesheet" href="/static/sync.css?v=1">
+    <link rel="stylesheet" href="/static/sync.css?v=2">
   </head>
   <body>
     <svg class="sprite" aria-hidden="true">
@@ -27,6 +27,8 @@
       <symbol id="i-open" viewBox="0 0 24 24"><path d="M14 5h5v5"/><path d="M19 5l-8 8"/><path d="M18 14v4.5A1.5 1.5 0 0 1 16.5 20h-11A1.5 1.5 0 0 1 4 18.5v-11A1.5 1.5 0 0 1 5.5 6H10"/></symbol>
       <symbol id="i-shuffle" viewBox="0 0 24 24"><path d="M4 7h3c4.5 0 5.5 10 10 10h3"/><path d="M4 17h3c1.8 0 3-1.6 4-3.6"/><path d="M14 9.4c1-1.4 2-2.4 3-2.4h3"/><path d="m18 4 3 3-3 3"/><path d="m18 14 3 3-3 3"/></symbol>
       <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 8v4.5l3 2"/></symbol>
+      <symbol id="i-film" viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="14" rx="2.5"/><path d="M8 5v14M16 5v14M4 9.5h4M4 14.5h4M16 9.5h4M16 14.5h4"/></symbol>
+      <symbol id="i-pip" viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="14" rx="2.5"/><rect x="11.5" y="11" width="7" height="6" rx="1.2" fill="currentColor" stroke="none"/></symbol>
     </svg>
 
     <div class="app" id="app" data-screen="start">
@@ -63,7 +65,16 @@
           </div>
           <div class="members" id="members"></div>
           <button class="btn btn-soft btn-sm" id="btn-invite" type="button"><svg class="i"><use href="#i-share"/></svg>Einladen</button>
+          <button class="btn btn-soft btn-sm kino-btn" id="btn-kino" type="button" aria-pressed="false"><svg class="i"><use href="#i-film"/></svg><span id="kino-label">Kino</span></button>
         </header>
+
+        <!-- Kino-Modus: hier schwebt der Film als Bild-in-Bild, darunter Steuerung und Chat -->
+        <section class="pip-zone" id="pip-zone" aria-label="Platz für den Film" hidden>
+          <svg class="i pip-icon"><use href="#i-pip"/></svg>
+          <strong>Film hier als Bild-in-Bild</strong>
+          <span class="pip-steps">Film in der App starten → vom unteren Rand nach oben wischen → zurück hierher, Fenster oben hinziehen und groß ziehen</span>
+          <a class="btn btn-soft btn-sm" id="pip-open" target="_blank" rel="noopener noreferrer" hidden><svg class="i"><use href="#i-open"/></svg><span id="pip-open-label">App öffnen</span></a>
+        </section>
 
         <section class="card what" aria-label="Was wir schauen">
           <div class="services" id="services">
@@ -86,7 +97,7 @@
 
         <section class="card clock-card" id="clock-card" data-state="paused" aria-live="polite">
           <div class="status" id="status">Pausiert</div>
-          <div class="clock" id="clock">0:00</div>
+          <button class="clock" id="clock" type="button" aria-label="Zeit eintippen">0:00</button>
           <div class="last" id="last">Stellt beide in der App auf den Anfang, dann „Gemeinsam starten“.</div>
           <div class="controls">
             <button class="round-btn" id="btn-back" type="button" aria-label="10 Sekunden zurück">−10</button>
@@ -111,7 +122,7 @@
           <ol>
             <li><b>Einladen</b> antippen und den Link schicken.</li>
             <li>Beide öffnen denselben Film in der App (oben die App wählen → „In … öffnen“).</li>
-            <li>Film als <b>Bild-in-Bild</b> laufen lassen (in der App nach oben wischen bzw. Bild-in-Bild-Knopf) – dann siehst du hier Uhr, Knöpfe und Chat.</li>
+            <li>Film als <b>Bild-in-Bild</b> laufen lassen (in der App nach oben wischen bzw. Bild-in-Bild-Knopf) und hier <b>Kino</b> antippen: oben der Film, darunter Pause und Chat – alles auf einem Bildschirm.</li>
             <li>Beide auf dieselbe Stelle, dann <b>Gemeinsam starten</b>: bei „Los!“ in der App auf Play.</li>
             <li>Einer pausiert hier → der andere bekommt Bescheid (Ton, Vibration, Mitteilung) und pausiert auch.</li>
           </ol>
@@ -144,6 +155,6 @@
     </div>
 
     <script src="/static/vendor/socket.io.min.js"></script>
-    <script src="/static/sync.js?v=1"></script>
+    <script src="/static/sync.js?v=2"></script>
   </body>
 </html>

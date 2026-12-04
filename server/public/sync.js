@@ -46,6 +46,11 @@
     roomCode: $('room-code'),
     members: $('members'),
     btnInvite: $('btn-invite'),
+    btnKino: $('btn-kino'),
+    kinoLabel: $('kino-label'),
+    pipZone: $('pip-zone'),
+    pipOpen: $('pip-open'),
+    pipOpenLabel: $('pip-open-label'),
     services: $('services'),
     titleLabel: $('title-label'),
     btnEditTitle: $('btn-edit-title'),
@@ -121,6 +126,7 @@
           avatar: state.avatar,
           lastRoom: state.lastRoom,
           pushWanted: state.pushWanted,
+          kino: state.kino,
         }),
       );
     } catch {
@@ -203,6 +209,8 @@
     avatar: typeof stored.avatar === 'string' && /^[A-Za-z0-9_-]{1,32}$/.test(stored.avatar) ? stored.avatar : randomAvatar(),
     lastRoom: stored.lastRoom && normalizeCode(stored.lastRoom.code) ? stored.lastRoom : null,
     pushWanted: stored.pushWanted === true,
+    // Kino-Modus: true/false = selbst gewählt, null = noch nie umgeschaltet (geht beim ersten Start von allein an)
+    kino: typeof stored.kino === 'boolean' ? stored.kino : null,
     code: codeFromPath(),
     wantJoin: false,
     joined: false,
@@ -403,6 +411,38 @@
     els.room.hidden = false;
     els.roomCode.textContent = state.code;
     renderNotify();
+    renderKino();
+  }
+
+  /* ---------------- Kino-Modus ---------------- */
+
+  /**
+   * Alles auf einem Bildschirm: oben ein freier Platz, auf dem der Film als
+   * Bild-in-Bild schwebt (HBO Max, Netflix, Prime, YouTube können das),
+   * darunter eine schmale Steuerleiste und der Chat. Kein Hin- und Herwechseln.
+   */
+  function renderKino() {
+    const on = state.kino === true;
+    els.app.classList.toggle('is-kino', on);
+    els.pipZone.hidden = !on;
+    els.btnKino.setAttribute('aria-pressed', String(on));
+    els.kinoLabel.textContent = on ? 'Mehr' : 'Kino';
+    els.btnKino.setAttribute('aria-label', on ? 'Kino-Modus beenden' : 'Kino-Modus: Film oben, Chat darunter');
+    if (state.room) tick();
+  }
+
+  function setKino(on) {
+    if (state.kino === on) return;
+    state.kino = on;
+    saveStore();
+    renderKino();
+    els.timeForm.hidden = true;
+    window.scrollTo(0, 0);
+    if (on) {
+      els.help.open = false;
+      els.titleForm.hidden = true;
+      keepAwake();
+    }
   }
 
   function renderMembers(room) {
@@ -424,9 +464,12 @@
     els.titleLabel.classList.toggle('has-title', Boolean(label));
     const href = room.titleUrl || (room.service ? SERVICE_HOME[room.service] : '');
     els.openApp.hidden = !href;
+    els.pipOpen.hidden = !href;
     if (href) {
       els.openApp.href = href;
+      els.pipOpen.href = href;
       els.openAppLabel.textContent = room.titleUrl ? `Film in ${SERVICE_NAMES[room.service] || 'der App'} öffnen` : `${SERVICE_NAMES[room.service]} öffnen`;
+      els.pipOpenLabel.textContent = `${SERVICE_NAMES[room.service] || 'App'} öffnen`;
     }
   }
 
@@ -463,6 +506,9 @@
     renderTitle(room);
     renderLast(room);
     tick();
+
+    // Erster gemeinsamer Start: automatisch in den Kino-Modus (außer man hat ihn selbst ausgeschaltet).
+    if (event && event.type === 'play' && state.kino === null) setKino(true);
 
     if (!event || event.byId === state.clientId) {
       if (event && event.type === 'play') hideFlash();
@@ -511,7 +557,8 @@
     setText('clock', els.clock, formatTime(position));
     setText('status', els.status, mode === 'countdown' ? 'Gleich geht’s los' : mode === 'playing' ? '● Läuft' : 'Pausiert');
 
-    const playLabel = room.playing ? 'Pause' : room.position > 0 ? 'Gemeinsam weiter' : 'Gemeinsam starten';
+    const short = state.kino === true;
+    const playLabel = room.playing ? 'Pause' : room.position > 0 ? (short ? 'Weiter' : 'Gemeinsam weiter') : short ? 'Start' : 'Gemeinsam starten';
     if (state.shown.play !== playLabel) {
       state.shown.play = playLabel;
       els.playLabel.textContent = playLabel;
@@ -847,10 +894,13 @@
     els.btnPlay.addEventListener('click', onPlay);
     els.btnBack.addEventListener('click', () => state.room && seekTo(positionNow(state.room) - SEEK_STEP));
     els.btnFwd.addEventListener('click', () => state.room && seekTo(positionNow(state.room) + SEEK_STEP));
-    els.btnSetTime.addEventListener('click', () => {
+    const toggleTimeForm = () => {
       els.timeForm.hidden = !els.timeForm.hidden;
       if (!els.timeForm.hidden) els.timeInput.focus();
-    });
+    };
+    els.btnSetTime.addEventListener('click', toggleTimeForm);
+    els.clock.addEventListener('click', toggleTimeForm);
+    els.btnKino.addEventListener('click', () => setKino(state.kino !== true));
     els.timeForm.addEventListener('submit', onTimeSubmit);
     els.chatForm.addEventListener('submit', onChatSubmit);
     els.btnNotify.addEventListener('click', () => {

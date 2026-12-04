@@ -445,7 +445,10 @@ a {
 }
 
 .clock {
-  margin: 8px 0 2px;
+  display: block;
+  margin: 8px auto 2px;
+  padding: 0;
+  border-radius: var(--r-sm);
   font-size: clamp(52px, 17vw, 76px);
   font-weight: 700;
   letter-spacing: -0.02em;
@@ -682,6 +685,165 @@ a {
   background: var(--accent);
   color: #111;
   flex: none;
+}
+
+/* ---------------- Kino-Modus ---------------- */
+/* Oben schwebt der Film als Bild-in-Bild, darunter Steuerleiste und Chat – ein Bildschirm. */
+
+.kino-btn[aria-pressed='true'] {
+  background: var(--accent-soft);
+  color: var(--accent-strong);
+}
+
+.pip-zone {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  aspect-ratio: 16 / 9;
+  padding: 12px 18px;
+  border: 1.5px dashed var(--line-strong);
+  border-radius: var(--r-lg);
+  background: #09090c;
+  color: var(--muted);
+  text-align: center;
+  font-size: 13px;
+}
+
+.pip-zone strong {
+  color: var(--text);
+  font-size: 15px;
+}
+
+.pip-icon {
+  width: 28px;
+  height: 28px;
+  color: var(--accent-strong);
+}
+
+.pip-steps {
+  max-width: 34ch;
+  color: var(--faint);
+  font-size: 12.5px;
+  line-height: 1.4;
+}
+
+.pip-zone .btn {
+  margin-top: 4px;
+}
+
+.is-kino .room {
+  height: 100vh;
+  height: 100dvh;
+  min-height: 0;
+  gap: 8px;
+  overflow: hidden;
+}
+
+.is-kino .what,
+.is-kino .notify,
+.is-kino .help,
+.is-kino #btn-invite,
+.is-kino .status,
+.is-kino .last,
+.is-kino .link-btn {
+  display: none;
+}
+
+.is-kino .clock-card {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px 8px 16px;
+  text-align: left;
+}
+
+.is-kino .clock {
+  margin: 0;
+  min-width: 4.2ch;
+  font-size: 30px;
+  text-align: left;
+}
+
+.is-kino .clock-card[data-state='playing'] .clock {
+  color: var(--ok);
+}
+
+.is-kino .clock-card[data-state='countdown'] .clock {
+  color: var(--warn);
+}
+
+.is-kino .controls {
+  flex: 1;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.is-kino .round-btn {
+  width: 46px;
+  height: 46px;
+  font-size: 14px;
+}
+
+.is-kino .play-btn {
+  flex: 0 1 132px;
+  height: 50px;
+  font-size: 15px;
+}
+
+.is-kino .time-form {
+  flex-basis: 100%;
+  margin-top: 2px;
+}
+
+.is-kino .chat {
+  min-height: 0;
+}
+
+.is-kino .messages {
+  min-height: 0;
+  max-height: none;
+}
+
+/* Handy quer: Film links groß, rechts Steuerung und Chat */
+@media (orientation: landscape) and (max-height: 560px) {
+  .is-kino .room {
+    display: grid;
+    width: 100%;
+    grid-template-columns: minmax(0, 1.55fr) minmax(250px, 1fr);
+    grid-template-rows: auto auto minmax(0, 1fr);
+    grid-template-areas:
+      'pip top'
+      'pip clock'
+      'pip chat';
+    column-gap: 12px;
+    padding: calc(6px + var(--safe-top)) max(12px, env(safe-area-inset-right, 0px)) 0 max(12px, env(safe-area-inset-left, 0px));
+  }
+
+  .is-kino .top {
+    grid-area: top;
+  }
+
+  .is-kino .pip-zone {
+    grid-area: pip;
+    aspect-ratio: auto;
+    margin-bottom: calc(10px + var(--safe-bottom));
+  }
+
+  .is-kino .clock-card {
+    grid-area: clock;
+  }
+
+  .is-kino .chat {
+    grid-area: chat;
+    margin: 0;
+    border: 1px solid var(--line);
+    border-bottom: 0;
+    border-radius: var(--r-lg) var(--r-lg) 0 0;
+  }
 }
 
 /* ---------------- Overlays ---------------- */
