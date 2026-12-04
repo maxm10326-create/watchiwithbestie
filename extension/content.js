@@ -1,5 +1,5 @@
 /**
- * Watch Party – Content Script (Netflix & Prime Video)
+ * Watch Party – Content Script (Netflix, Prime Video, YouTube & HBO Max)
  *
  *  1. Video-Erkennung per MutationObserver (+ SPA-URL-Überwachung)
  *  2. Sync-Engine: Play/Pause/Seek, Echo-Schutz (isRemoteAction), Drift-Korrektur
@@ -84,7 +84,8 @@
       emojis: '🐶 🐱 🐭 🐹 🐰 🦊 🐻 🐼 🐨 🐯 🦁 🐮 🐷 🐸 🐵 🐔 🐧 🦄 🐝 🦋 🌈 ☀️ 🌧️ ⛄ 🌊 🌸 🌹 🌻 🍀 🌵'.split(' '),
     },
   ];
-  const SUPPORTED_HOSTS = ['netflix.com', 'primevideo.com', 'amazon.de'];
+  const SUPPORTED_HOSTS = ['netflix.com', 'primevideo.com', 'amazon.de', 'youtube.com', 'hbomax.com', 'max.com'];
+  const PLATFORM_NAMES = { netflix: 'Netflix', prime: 'Prime Video', youtube: 'YouTube', hbomax: 'HBO Max' };
 
   /* ================================================================== */
   /* Lebenszyklus                                                        */
@@ -155,7 +156,17 @@
     const matches = (domain) => host === domain || host.endsWith(`.${domain}`);
     if (matches('netflix.com')) return 'netflix';
     if (matches('primevideo.com') || matches('amazon.de')) return 'prime';
+    if (matches('youtube.com')) return 'youtube';
+    if (matches('hbomax.com') || matches('max.com')) return 'hbomax';
     return null;
+  }
+
+  /** YouTube: Video-ID aus /watch?v=…, /shorts/…, /live/… */
+  function youtubeId(url) {
+    const fromQuery = url.pathname === '/watch' ? url.searchParams.get('v') : null;
+    const match = url.pathname.match(/^\/(?:shorts|live|embed)\/([A-Za-z0-9_-]{6,})/);
+    const id = fromQuery || (match && match[1]);
+    return id && /^[A-Za-z0-9_-]{6,}$/.test(id) ? id : null;
   }
 
   function isAllowedVideoUrl(value) {
@@ -189,6 +200,16 @@
       if (gti) return `prime:${gti}`;
       return `prime:${url.pathname.replace(/\/ref=.*$/, '').replace(/\/+$/, '')}`;
     }
+    if (host === 'youtube.com' || host.endsWith('.youtube.com')) {
+      const id = youtubeId(url);
+      return id ? `youtube:${id}` : null;
+    }
+    if (/(^|\.)(hbomax\.com|max\.com)$/.test(host)) {
+      // play.hbomax.com/video/watch/<Titel>/<Folge> – die letzte ID ist das laufende Video.
+      const match = url.pathname.match(/\/video\/watch\/([^/]+)(?:\/([^/]+))?/);
+      if (match) return `hbomax:${match[2] || match[1]}`;
+      return `hbomax:${url.pathname.replace(/\/+$/, '')}`;
+    }
     return null;
   }
 
@@ -196,6 +217,11 @@
     if (PLATFORM === 'netflix') {
       const match = location.pathname.match(/\/watch\/(\d+)/);
       return match ? `${location.origin}/watch/${match[1]}` : null;
+    }
+    if (PLATFORM === 'youtube') {
+      // Ohne t=… – die Position kommt aus dem Sync, nicht aus der URL.
+      const id = youtubeId(new URL(location.href));
+      return id ? `https://www.youtube.com/watch?v=${id}` : null;
     }
     const url = new URL(location.href);
     url.hash = '';
@@ -1035,8 +1061,8 @@
       showMismatchBanner();
     };
 
-    if (PLATFORM === 'netflix') {
-      // Netflix-URLs sind eindeutig (/watch/ID) -> automatisch folgen.
+    if (PLATFORM === 'netflix' || PLATFORM === 'youtube') {
+      // Netflix-/YouTube-URLs sind eindeutig (/watch/ID bzw. ?v=ID) -> automatisch folgen.
       let remaining = 4;
       const render = () =>
         getUi().showBanner('follow', {
@@ -1084,6 +1110,8 @@
 
   function findBestVideo() {
     if (PLATFORM === 'netflix' && !location.pathname.startsWith('/watch')) return null;
+    // YouTube: nur der echte Player auf einer Video-Seite, nicht die Vorschau-Videos der Startseite.
+    if (PLATFORM === 'youtube' && !youtubeId(new URL(location.href))) return null;
     let candidates = [];
     if (PLATFORM === 'prime') {
       candidates = [
@@ -1091,6 +1119,12 @@
           '.webPlayerSDKContainer video, #dv-web-player video, .dv-player-fullscreen video, .rendererContainer video',
         ),
       ];
+    } else if (PLATFORM === 'youtube') {
+      candidates = [
+        ...document.querySelectorAll('#movie_player video, #shorts-player video, ytd-reel-video-renderer[is-active] video'),
+      ];
+    } else if (PLATFORM === 'hbomax') {
+      candidates = [...document.querySelectorAll('[data-testid*="player" i] video, [class*="player" i] video')];
     }
     if (!candidates.length) candidates = [...document.querySelectorAll('video')];
 
@@ -1428,10 +1462,7 @@
       return;
     }
     if (!video) {
-      ui.setSyncInfo(
-        PLATFORM === 'netflix' ? 'Starte einen Titel auf Netflix …' : 'Starte ein Video auf Prime Video …',
-        'idle',
-      );
+      ui.setSyncInfo(`Starte ein Video auf ${PLATFORM_NAMES[PLATFORM]} …`, 'idle');
       return;
     }
     if (!isOnRoomVideo()) {
@@ -2353,17 +2384,25 @@
     let lastSentAt = 0;
     let lastKey = '';
 
+    const TITLE_SELECTORS = {
+      netflix: ['[data-uia="video-title"]', '.video-title h4', '.ellipsize-text'],
+      prime: ['.atvwebplayersdk-title-text', '.atvwebplayersdk-subtitle-text', '[data-automation-id="title"]'],
+      youtube: ['ytd-watch-metadata h1', '#title h1', 'h1.title'],
+      hbomax: ['[data-testid="player-ux-asset-title"]', '[data-testid*="title" i]'],
+    };
+
     function playerTitle() {
-      const selectors =
-        PLATFORM === 'netflix'
-          ? ['[data-uia="video-title"]', '.video-title h4', '.ellipsize-text']
-          : ['.atvwebplayersdk-title-text', '.atvwebplayersdk-subtitle-text', '[data-automation-id="title"]'];
-      for (const selector of selectors) {
+      for (const selector of TITLE_SELECTORS[PLATFORM] || []) {
         const node = document.querySelector(selector);
         const text = node && node.textContent ? node.textContent.trim() : '';
         if (text) return text.slice(0, 120);
       }
-      return document.title.replace(/^(Prime Video|Amazon\.de)\s*[:|-]\s*/i, '').replace(/\s*[|-]\s*Netflix$/i, '').trim().slice(0, 120);
+      return document.title
+        .replace(/^\(\d+\)\s*/, '')
+        .replace(/^(Prime Video|Amazon\.de)\s*[:|-]\s*/i, '')
+        .replace(/\s*[|•-]\s*(Netflix|YouTube|HBO Max|Max)$/i, '')
+        .trim()
+        .slice(0, 120);
     }
 
     function snapshot() {

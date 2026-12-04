@@ -1,6 +1,6 @@
-# 🍿 Watch Party – Netflix & Prime Video gemeinsam schauen
+# 🍿 Watch Party – Netflix, Prime Video, YouTube & HBO Max gemeinsam schauen
 
-Eigenständige Watch-Party-Lösung aus **Chrome Extension (Manifest V3)** und **Echtzeit-Backend (Node.js, Express, Socket.io)**. Zwei (oder mehr) Personen schauen über beliebige Distanz synchron Netflix oder Amazon Prime Video und chatten dabei – inklusive Floating Reactions, „Schreibt gerade …“-Anzeige und automatischer Drift-Korrektur.
+Eigenständige Watch-Party-Lösung aus **Chrome Extension (Manifest V3)** und **Echtzeit-Backend (Node.js, Express, Socket.io)**. Zwei (oder mehr) Personen schauen über beliebige Distanz synchron Netflix, Amazon Prime Video, YouTube oder HBO Max und chatten dabei – inklusive Floating Reactions, „Schreibt gerade …“-Anzeige und automatischer Drift-Korrektur.
 
 Zwei Modi:
 
@@ -159,7 +159,9 @@ Er entpackt die ZIP und lädt den Ordner wie in Schritt 2 beschrieben.
 
 ## 4. Handy-Stream per Link & QR-Code
 
-Der PC spielt den Film (z. B. im Vollbild), die Handys schauen zu. Auf den Handys läuft **kein eigener Netflix-/Prime-Player** – sie bekommen das Bild und den Ton des PC-Tabs live übertragen und steuern die Wiedergabe am PC.
+Der PC spielt den Film (z. B. im Vollbild), die Handys schauen zu. Auf den Handys läuft **kein eigener Player** – sie bekommen das Bild und den Ton des PC-Tabs live übertragen und steuern die Wiedergabe am PC (Play/Pause, ±10 s, Spulen) auf **Netflix, Prime Video, YouTube und HBO Max**.
+
+Am Handy: Knopf **Vollbild** (oben rechts) → nur noch das Video, Chat weg, Android dreht ins Querformat; iPhone nutzt das Vollbild von iOS. Im Querformat macht **Bild füllen** (Knopf oder zwei Finger auseinander) die schwarzen Ränder weg.
 
 ```
  PC (Chrome/Edge + Extension)                         Handys (nur Browser)
@@ -252,7 +254,7 @@ Alternativen: eigener [coturn](https://github.com/coturn/coturn)-Server mit `use
 
 ### 4.5 Grenzen – bitte lesen
 
-- **Kopierschutz:** Netflix und Prime Video schützen ihre Videos (DRM). Je nach Browser, Betriebssystem und Grafikeinstellungen liefert die Tab-Aufnahme dann nur ein **schwarzes Bild** – Ton und Steuerung funktionieren weiter. Die Extension erkennt das und zeigt am PC und an den Handys einen Hinweis. Der Kopierschutz wird **nicht** umgangen.
+- **Kopierschutz:** Netflix, Prime Video und HBO Max schützen ihre Videos (DRM); YouTube meist nicht. Je nach Browser, Betriebssystem und Grafikeinstellungen liefert die Tab-Aufnahme dann nur ein **schwarzes Bild** – Ton und Steuerung funktionieren weiter. Die Extension erkennt das und zeigt am PC und an den Handys einen Hinweis. Der Kopierschutz wird **nicht** umgangen.
 - **Nutzungsbedingungen:** Das Weitergeben eines Streams kann gegen die Bedingungen deines Anbieters verstoßen. Nutze den Handy-Stream nur so, wie es dein Abo erlaubt (z. B. im eigenen Haushalt).
 - Maximal 4 Handys pro Stream (`MAX_VIEWERS`). Jedes Handy belastet den Encoder des PCs zusätzlich.
 - Neue Berechtigungen der Extension: `tabCapture` (Tab aufnehmen, nur nach Klick im Popup) und `offscreen` (unsichtbares Dokument, das den Stream sendet).
@@ -373,7 +375,7 @@ npm test
 `npm test` führt beide Tests aus, einzeln: `npm run party` bzw. `npm run stream`.
 
 - **Party (`run.mjs`, 17 Schritte):** startet das Backend und eine lokale Fake-Netflix-Seite (`www.netflix.com` wird per `--host-resolver-rules` auf `127.0.0.1` umgeleitet, kein Account nötig) und prüft Raum erstellen/beitreten, Play/Pause/Seek in beide Richtungen, Echo-Freiheit, Drift-Korrektur per Heartbeat, Chat per Enter, Tastatur-Isolation, Typing, Reactions, Emoji-Picker, Reload-Persistenz, automatischer Folgenwechsel und Host-Übergabe.
-- **Handy-Stream (`stream.mjs`, 23 Schritte):** PC mit Extension plus zwei emulierte Handys (Hoch- und Querformat, Touch). Die Tab-Aufnahme selbst braucht einen echten Klick und wird durch ein bewegtes 1440p-Testbild mit Sinuston ersetzt; alles danach ist der echte Code. Geprüft: Handy öffnet den kurzen Link (Startseite) vor dem Start und steigt automatisch ein, Beitritt per Link, Bild **und** Ton im selben Stream, 1440p-Empfang, Latenz, Verbindungsweg, 720p nur für ein Handy, Play/Pause/Doppeltipp-Spulen steuern das Video am PC, Chat mit Ungelesen-Zähler bei ausgeblendetem Chat, Steuer-Sperre, Schwarzbild-Hinweis, Popup mit QR-Code, Abmelden, Stream-Ende mit wartendem Handy, gespeicherter Link + Chat, „Dein fester Link“ im Popup und Neustart mit gleichem Code und Chat-Verlauf.
+- **Handy-Stream (`stream.mjs`, 25 Schritte, inkl. Vollbild und Steuerung auf YouTube/HBO Max):** PC mit Extension plus zwei emulierte Handys (Hoch- und Querformat, Touch). Die Tab-Aufnahme selbst braucht einen echten Klick und wird durch ein bewegtes 1440p-Testbild mit Sinuston ersetzt; alles danach ist der echte Code. Geprüft: Handy öffnet den kurzen Link (Startseite) vor dem Start und steigt automatisch ein, Beitritt per Link, Bild **und** Ton im selben Stream, 1440p-Empfang, Latenz, Verbindungsweg, 720p nur für ein Handy, Play/Pause/Doppeltipp-Spulen steuern das Video am PC, Chat mit Ungelesen-Zähler bei ausgeblendetem Chat, Steuer-Sperre, Schwarzbild-Hinweis, Popup mit QR-Code, Abmelden, Stream-Ende mit wartendem Handy, gespeicherter Link + Chat, „Dein fester Link“ im Popup und Neustart mit gleichem Code und Chat-Verlauf.
 
 - Standard-Browser ist **Microsoft Edge** (`BROWSER_CHANNEL=msedge`). Google Chrome ab Version 137 ignoriert `--load-extension`; nutze dann Edge, Chromium oder „Chrome for Testing“ über `BROWSER_PATH`.
 - Sichtbar ausführen: `$env:HEADED = "1"; npm test`

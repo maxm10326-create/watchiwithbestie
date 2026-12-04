@@ -58,6 +58,22 @@ const PAGE = `<!doctype html>
 <html lang="de"><head><meta charset="utf-8"><title>Fake Netflix</title>
 <style>body{margin:0;background:#141414}video{width:960px;height:540px;background:#000}</style></head>
 <body><div class="watch-video"><video id="player" src="/media/1.wav" preload="auto"></video></div></body></html>`;
+// Nachbauten der Player-Seiten von YouTube und HBO Max (gleiche Struktur, kein echter Dienst).
+// Beide Domains gehen nur per HTTPS (HSTS) – der Test liefert Seite und Medium per
+// Request-Interception aus (ein lokaler Server wäre für die Seite "Local Network Access").
+const youtubePage = (media) => `<!doctype html>
+<html lang="de"><head><meta charset="utf-8"><title>Testvideo - YouTube</title>
+<style>body{margin:0;background:#0f0f0f}video{width:960px;height:540px;background:#000}</style></head>
+<body><div id="movie_player" class="html5-video-player"><video class="html5-main-video" src="${media}" preload="auto"></video></div>
+<ytd-watch-metadata><h1>Testvideo auf YouTube</h1></ytd-watch-metadata></body></html>`;
+const youtubeHome = (media) => `<!doctype html>
+<html lang="de"><head><meta charset="utf-8"><title>YouTube</title></head>
+<body><ytd-video-preview><video src="${media}" style="width:480px;height:270px"></video></ytd-video-preview></body></html>`;
+const hbomaxPage = (media) => `<!doctype html>
+<html lang="de"><head><meta charset="utf-8"><title>Testfilm | HBO Max</title>
+<style>body{margin:0;background:#000}video{width:960px;height:540px}</style></head>
+<body><div data-testid="player-container"><video src="${media}" preload="auto"></video></div>
+<span data-testid="player-ux-asset-title">Testfilm auf HBO Max</span></body></html>`;
 
 function startMediaServer() {
   const server = http.createServer((req, res) => {
@@ -708,6 +724,79 @@ try {
     await eventually(async () => (await phaseOf(viewers.hoch.page)) === 'offline', {
       message: 'Handy merkt das Ende nicht',
     });
+  });
+
+  await step('YouTube & HBO Max: Video wird erkannt, Handy-Befehle steuern es', async () => {
+    const mediaUrl = '/media/1.wav';
+    await pc.route(/^https:\/\/(www\.youtube\.com|play\.hbomax\.com)\//, (route) => {
+      const url = new URL(route.request().url());
+      if (url.pathname === mediaUrl) {
+        const range = (route.request().headers().range || '').match(/bytes=(\d*)-(\d*)/);
+        const start = range && range[1] ? Number(range[1]) : 0;
+        const end = range && range[2] ? Math.min(Number(range[2]), WAV.length - 1) : WAV.length - 1;
+        return route.fulfill({
+          status: range ? 206 : 200,
+          headers: {
+            'Content-Type': 'audio/wav',
+            'Accept-Ranges': 'bytes',
+            ...(range ? { 'Content-Range': `bytes ${start}-${end}/${WAV.length}` } : {}),
+          },
+          body: WAV.subarray(start, end + 1),
+        });
+      }
+      const body =
+        url.hostname === 'play.hbomax.com'
+          ? hbomaxPage(mediaUrl)
+          : url.pathname === '/watch'
+            ? youtubePage(mediaUrl)
+            : youtubeHome(mediaUrl);
+      return route.fulfill({ status: 200, contentType: 'text/html; charset=utf-8', body });
+    });
+    const sites = [
+      { name: 'YouTube', url: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=5' },
+      { name: 'HBO Max', url: 'https://play.hbomax.com/video/watch/abc123/def456' },
+    ];
+    const results = [];
+    for (const site of sites) {
+      const page = await pc.newPage();
+      collectErrors(page, errors, `PC-${site.name}`);
+      await page.goto(site.url);
+      await page.waitForFunction(() => document.querySelector('video')?.readyState >= 1);
+      const siteTabId = await worker.evaluate(
+        async (url) => (await chrome.tabs.query({})).find((tab) => tab.url === url)?.id,
+        site.url,
+      );
+      if (typeof siteTabId !== 'number') throw new Error(`${site.name}: Tab nicht gefunden`);
+      const send = (message) => worker.evaluate(({ id, message }) => chrome.tabs.sendMessage(id, message), { id: siteTabId, message });
+      const status = await eventually(
+        async () => {
+          const response = await send({ type: 'wp-stream-status', active: false });
+          return response && response.hasVideo ? response : null;
+        },
+        { message: `${site.name}: Video nicht erkannt` },
+      );
+      if (!status.ok) throw new Error(`${site.name}: ${JSON.stringify(status)}`);
+      const control = (action, extra = {}) => send({ type: 'wp-stream-control', command: { action, from: { name: 'Lena' }, ...extra } });
+      if (!(await control('play')).ok) throw new Error(`${site.name}: Play abgelehnt`);
+      await eventually(async () => !(await pcVideo(page)).paused, { message: `${site.name}: spielt nicht` });
+      if (!(await control('seek', { time: 120 })).ok) throw new Error(`${site.name}: Spulen abgelehnt`);
+      await eventually(async () => Math.abs((await pcVideo(page)).time - 120) < 3, { message: `${site.name}: Spulen wirkt nicht` });
+      if (!(await control('pause')).ok) throw new Error(`${site.name}: Pause abgelehnt`);
+      await eventually(async () => (await pcVideo(page)).paused, { message: `${site.name}: pausiert nicht` });
+      results.push(site.name);
+      await page.close();
+    }
+    // YouTube-Startseite: Vorschau-Videos sind kein Film – nichts steuern.
+    const home = await pc.newPage();
+    await home.goto('https://www.youtube.com/');
+    await sleep(1500);
+    const homeTabId = await worker.evaluate(
+      async () => (await chrome.tabs.query({})).find((tab) => tab.url === 'https://www.youtube.com/')?.id,
+    );
+    const homeStatus = await worker.evaluate((id) => chrome.tabs.sendMessage(id, { type: 'wp-stream-status', active: false }), homeTabId);
+    if (!homeStatus || homeStatus.hasVideo) throw new Error(`YouTube-Startseite: ${JSON.stringify(homeStatus)}`);
+    await home.close();
+    notes.push(`Handy-Steuerung geprüft auf: Netflix, ${results.join(', ')}`);
   });
 
   await step('Keine JavaScript-Fehler', async () => {

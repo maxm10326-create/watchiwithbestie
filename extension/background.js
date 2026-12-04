@@ -20,8 +20,15 @@ const DEFAULT_SERVER_URL = 'https://watchiwithbestie.onrender.com';
 // Früherer Standard: einmalig auf den öffentlichen Server umstellen.
 const LEGACY_DEFAULT_SERVER_URL = 'http://localhost:3000';
 const CONTENT_PORT_NAME = 'watchparty-content';
-const SUPPORTED_HOSTS = ['netflix.com', 'primevideo.com', 'amazon.de'];
-const CONTENT_MATCHES = ['*://*.netflix.com/*', '*://*.amazon.de/*', '*://*.primevideo.com/*'];
+const SUPPORTED_HOSTS = ['netflix.com', 'primevideo.com', 'amazon.de', 'youtube.com', 'hbomax.com', 'max.com'];
+const CONTENT_MATCHES = [
+  '*://*.netflix.com/*',
+  '*://*.amazon.de/*',
+  '*://*.primevideo.com/*',
+  '*://*.youtube.com/*',
+  '*://*.hbomax.com/*',
+  '*://*.max.com/*',
+];
 const CHAT_HISTORY_LIMIT = 100;
 const CONNECT_TIMEOUT_MS = 60000; // Render Free braucht für einen Kaltstart bis zu ~50 s
 const ACK_TIMEOUT_MS = 8000;
@@ -295,7 +302,7 @@ function scheduleIdleDisconnect() {
   cancelIdleDisconnect();
   state.idleTimer = setTimeout(() => {
     if (state.ports.size === 0 && state.socket) {
-      console.info('[WatchParty] Kein Netflix/Prime-Tab offen – trenne Verbindung (Raum bleibt gespeichert).');
+      console.info('[WatchParty] Kein Streaming-Tab offen – trenne Verbindung (Raum bleibt gespeichert).');
       teardownSocket();
       setConnection('disconnected');
     }

@@ -9,7 +9,7 @@
   'use strict';
 
   const DEFAULT_SERVER_URL = 'https://watchiwithbestie.onrender.com';
-  const SUPPORTED_HOSTS = ['netflix.com', 'primevideo.com', 'amazon.de'];
+  const SUPPORTED_HOSTS = ['netflix.com', 'primevideo.com', 'amazon.de', 'youtube.com', 'hbomax.com', 'max.com'];
   const STREAM_QUALITIES = ['1440', '1080', '720'];
   const $ = (id) => document.getElementById(id);
 
@@ -250,7 +250,7 @@
 
     if (!activeTabSupported() && !room) {
       els.tabNotice.hidden = false;
-      els.tabNotice.textContent = 'Tipp: Öffne zuerst Netflix oder Prime Video in diesem Tab – dann startet die Party direkt hier.';
+      els.tabNotice.textContent = 'Tipp: Öffne zuerst Netflix, Prime Video, YouTube oder HBO Max in diesem Tab – dann startet die Party direkt hier.';
     } else {
       els.tabNotice.hidden = true;
     }
@@ -322,7 +322,7 @@
     } else if (activeTabSupported()) {
       nodes.push(makeButton('Party in diesem Tab starten', 'primary', claimHere));
     } else {
-      nodes.push(makeHint('Öffne Netflix oder Prime Video – die Party verbindet sich automatisch, sobald ein Video läuft.'));
+      nodes.push(makeHint('Öffne Netflix, Prime Video, YouTube oder HBO Max – die Party verbindet sich automatisch, sobald ein Video läuft.'));
     }
     els.tabActions.replaceChildren(...nodes);
   }
@@ -525,7 +525,7 @@
       els.streamTabHint.textContent = activeTabStreamable()
         ? activeTabSupported()
           ? 'Gestreamt wird dieser Tab. Tipp: danach Vollbild am PC.'
-          : 'Gestreamt wird dieser Tab. Steuern per Handy klappt nur bei Netflix & Prime.'
+          : 'Gestreamt wird dieser Tab. Steuern per Handy klappt bei Netflix, Prime Video, YouTube & HBO Max.'
         : 'Öffne zuerst den Tab, den du streamen willst.';
       if (current.error && (current.status === 'ended' || current.status === 'error')) showMessage(current.error, 'error');
     } else {
@@ -574,7 +574,7 @@
       warnings.push('Das Bild kommt schwarz an: Der Anbieter blockiert die Aufnahme (Kopierschutz). Ton & Steuerung laufen weiter.');
     }
     if (current.status === 'live' && !current.controllable && streamOptions.allowControl) {
-      warnings.push('Steuerung per Handy: Im Tab läuft kein erkanntes Netflix/Prime-Video.');
+      warnings.push('Steuerung per Handy: Starte im Tab ein Video, dann können die Handys es steuern.');
     }
     if (current.status === 'reconnecting') warnings.push('Verbindung zum Server unterbrochen – verbinde neu …');
     els.streamWarn.textContent = warnings.join(' ');
