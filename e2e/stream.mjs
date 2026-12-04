@@ -198,12 +198,12 @@ const hostKey = randomBytes(24).toString('base64url');
 const code = backend.streamHub.deriveCode(hostKey);
 const phaseOf = (page) => page.evaluate(() => window.__wpViewer.phase());
 
-async function openPhone(key, device, name) {
+async function openPhone(key, device, name, pathname = `/w/${code}`) {
   const { defaultBrowserType, ...options } = device;
   const context = await phones.newContext({ ...options, locale: 'de-DE' });
   const page = await context.newPage();
   collectErrors(page, errors, `Handy-${key}`);
-  await page.goto(`${serverUrl}/w/${code}`);
+  await page.goto(`${serverUrl}${pathname}`);
   await page.locator('#join-name').fill(name);
   await page.locator('#join-btn').tap();
   viewers[key] = { context, page, name };
@@ -280,8 +280,10 @@ try {
     await player.waitForFunction(() => document.querySelector('video')?.readyState >= 1);
   });
 
-  await step('Handy 1 öffnet den festen Link, bevor der PC streamt → wartet', async () => {
-    const page = await openPhone('hoch', devices['Pixel 7'], 'Lena');
+  await step('Handy 1 öffnet den kurzen Link (Startseite), bevor der PC streamt → wartet', async () => {
+    const page = await openPhone('hoch', devices['Pixel 7'], 'Lena', '/');
+    const title = await page.locator('#join-title').textContent();
+    if (!/eingeladen/.test(title)) throw new Error(`Startseite zeigt: ${title}`);
     await eventually(async () => (await phaseOf(page)) === 'offline', { message: 'Handy wartet nicht' });
     const text = await page.locator('#status-text').textContent();
     if (!/Noch nicht live/.test(text)) throw new Error(`Wartetext: ${text}`);
@@ -300,8 +302,9 @@ try {
     if (state.status !== 'live') throw new Error(`Status ${state.status}: ${state.error}`);
     if (state.code !== code) throw new Error(`Code ${state.code} statt fester Code ${code}`);
     if (state.fixedLink !== true) throw new Error('Link ist nicht als fest markiert');
-    if (!state.viewerUrl || !state.viewerUrl.endsWith(`/w/${code}`)) throw new Error(`Kein Zuschauer-Link: ${state.viewerUrl}`);
-    notes.push(`Fester Zuschauer-Link: ${state.viewerUrl}`);
+    if (state.homeLink !== true) throw new Error('PC hat die Startseite (kurzer Link) nicht bekommen');
+    if (!state.viewerUrl || !/^https?:\/\/[^/]+\/$/.test(state.viewerUrl)) throw new Error(`Kein kurzer Link: ${state.viewerUrl}`);
+    notes.push(`Kurzer Zuschauer-Link: ${state.viewerUrl} (Code ${code})`);
     await eventually(async () => (await host.evaluate(() => window.__wpStreamHost.state().controllable)), {
       message: 'Content-Script meldet keinen Player-Status an den Host',
     });
@@ -526,8 +529,17 @@ try {
     await popup.setViewportSize({ width: 380, height: 640 });
     await popup.goto(`chrome-extension://${extensionId}/popup.html`);
     await popup.locator('#tabStream').click();
-    // Das Popup bekommt den Live-Zustand per Broadcast vom Host
-    await host.evaluate(() => window.__wpStreamHost.updateSettings({}));
+    // Das Popup bekommt den Live-Zustand per Broadcast vom Host. Im Test ist der Host ein Tab statt
+    // eines Offscreen-Dokuments – die erste Antwort des Service Workers lautet daher "idle" und kann
+    // einen frühen Broadcast überholen. Deshalb so lange senden, bis das Popup live anzeigt.
+    await eventually(
+      async () => {
+        await host.evaluate(() => window.__wpStreamHost.updateSettings({}));
+        await sleep(150);
+        return popup.locator('#streamLive:not([hidden])').count();
+      },
+      { message: 'Popup zeigt den Live-Zustand nicht' },
+    );
     await eventually(() => popup.locator('#streamViewers li').count().then((count) => count === 2), {
       message: 'Zuschauerliste unvollständig',
     });
@@ -539,8 +551,8 @@ try {
       { message: 'QR-Code lädt nicht' },
     );
     const link = await popup.locator('#streamLink').inputValue();
-    if (!link.includes(`/w/${code}`)) throw new Error(`Link im Popup: ${link}`);
-    await popup.locator('#streamFixedHint:not([hidden])').waitFor({ timeout: 5000 });
+    if (!/^https?:\/\/[^/]+\/$/.test(link)) throw new Error(`Link im Popup: ${link}`);
+    await popup.locator('#streamFixedHint:not([hidden])', { hasText: 'kurzer Link' }).waitFor({ timeout: 5000 });
     await eventually(
       async () => {
         const tags = await popup.locator('#streamViewers li').allTextContents();
@@ -597,9 +609,19 @@ try {
     await popup.evaluate((url) => chrome.runtime.sendMessage({ type: 'popup:save-settings', serverUrl: url }), serverUrl);
     await popup.reload();
     await popup.locator('#tabStream').click();
-    await popup.locator('#streamSaved:not([hidden])').waitFor({ timeout: 5000 });
+    try {
+      await popup.locator('#streamSaved:not([hidden])').waitFor({ timeout: 5000 });
+    } catch (error) {
+      const debug = await popup.evaluate(async () => ({
+        stored: await chrome.storage.local.get(['streamLink', 'serverUrl']),
+        input: document.getElementById('serverUrl').value,
+        state: await chrome.runtime.sendMessage({ type: 'popup:get-state' }).then((r) => r && r.state && r.state.serverUrl),
+        stream: await chrome.runtime.sendMessage({ type: 'popup:stream-state' }).then((r) => r && r.state && r.state.status),
+      }));
+      throw new Error(`${error.message.split('\n')[0]}\n${JSON.stringify(debug)}`);
+    }
     const link = await popup.locator('#streamSavedLink').inputValue();
-    if (!link.endsWith(`/w/${code}`)) throw new Error(`Gespeicherter Link im Popup: ${link}`);
+    if (!/^https?:\/\/[^/]+\/$/.test(link)) throw new Error(`Gespeicherter Link im Popup: ${link}`);
     await sleep(300);
     await shot(popup, 'stream-popup-saved.png', { fullPage: true });
     await popup.close();

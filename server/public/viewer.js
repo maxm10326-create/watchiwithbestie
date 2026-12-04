@@ -230,6 +230,8 @@
 
   const state = {
     code: codeFromPath(),
+    // Kurzer Link (Startseite des Servers): Der Server nennt den Code des Besitzer-PCs.
+    home: location.pathname === '/',
     profile: loadProfile(),
     socket: null,
     joined: false,
@@ -269,9 +271,10 @@
     els.app.dataset.screen = 'join';
     els.join.hidden = false;
     els.watch.hidden = true;
-    els.joinCodeField.hidden = Boolean(state.code);
-    els.joinTitle.textContent = state.code ? 'Du bist eingeladen' : 'Stream beitreten';
-    els.joinSub.textContent = state.code ? 'Schau mit – ohne Konto, ohne App.' : 'Gib den Code ein, den der PC anzeigt.';
+    const invited = Boolean(state.code) || state.home;
+    els.joinCodeField.hidden = invited;
+    els.joinTitle.textContent = invited ? 'Du bist eingeladen' : 'Stream beitreten';
+    els.joinSub.textContent = invited ? 'Schau mit – ohne Konto, ohne App.' : 'Gib den Code ein, den der PC anzeigt.';
     if (!state.profile.name) state.profile.name = randomName();
     els.joinName.value = state.profile.name;
     renderAvatar(els.joinAvatar, state.profile.avatar, state.profile.name, 192);
@@ -289,7 +292,7 @@
   function onJoinSubmit(event) {
     event.preventDefault();
     els.joinError.textContent = '';
-    if (!state.code) {
+    if (!state.code && !state.home) {
       const code = normalizeCode(els.joinCode.value);
       if (!code) {
         els.joinError.textContent = 'Der Code hat 6 Zeichen (Buchstaben & Zahlen).';
@@ -360,15 +363,33 @@
     socket.on('ended', ({ reason } = {}) =>
       waitForStream(reason === 'host-timeout' ? WAIT_TEXT.lost : WAIT_TEXT.ended),
     );
-    socket.on('stream-live', ({ code } = {}) => {
-      if (state.phase === 'offline' && code === state.code) joinStream();
+    socket.on('stream-live', ({ code, home } = {}) => {
+      if (state.phase !== 'offline') return;
+      if (!state.code && state.home && home === true && typeof code === 'string') state.code = code;
+      if (code === state.code) joinStream();
     });
     socket.on('kicked', () => endSession('Der Host hat dich aus dem Stream entfernt.'));
     socket.on('replaced', () => endSession('Du schaust jetzt in einem anderen Tab zu.'));
   }
 
+  /** Kurzer Link: erst beim Server nachfragen, welcher Stream hier läuft. */
+  function resolveHome() {
+    state.socket.emit('viewer:wait', { home: true }, (response) => {
+      if (response && response.ok && typeof response.code === 'string') {
+        state.code = response.code;
+        joinStream();
+        return;
+      }
+      waitForStream(WAIT_TEXT.notLive);
+    });
+  }
+
   function joinStream() {
     const { socket, profile } = state;
+    if (!state.code) {
+      resolveHome();
+      return;
+    }
     socket.emit(
       'viewer:join',
       { code: state.code, viewerId: profile.viewerId, name: profile.name, avatar: profile.avatar, quality: profile.quality },
@@ -435,11 +456,17 @@
     releaseWakeLock();
     const { socket } = state;
     if (!socket || !socket.connected) return; // nach dem Reconnect fragt joinStream() erneut
-    socket.emit('viewer:wait', { code: state.code }, (response) => {
+    socket.emit('viewer:wait', state.code ? { code: state.code } : { home: true }, (response) => {
       if (!response || !response.ok) {
         if (response && response.error === 'RATE_LIMITED') {
           setTimeout(() => state.phase === 'offline' && socket.connected && joinStream(), 5000);
         }
+        return;
+      }
+      // Kurzer Link: Inzwischen kennt der Server den Besitzer-PC -> ab jetzt auf dessen Code warten.
+      if (!state.code && typeof response.code === 'string') {
+        state.code = response.code;
+        if (state.phase === 'offline') joinStream();
         return;
       }
       // Ist er inzwischen doch gestartet (Rennen zwischen Join und Warten), direkt rein.
@@ -1256,7 +1283,7 @@
   }
 
   function inviteLink() {
-    return `${location.origin}/w/${state.code}`;
+    return state.home ? `${location.origin}/` : `${location.origin}/w/${state.code}`;
   }
 
   function openInvite() {

@@ -1,10 +1,12 @@
 # Render Blueprint – deployt nur das /server-Verzeichnis als Web Service.
-# Render Dashboard -> "New" -> "Blueprint" -> dieses Repo auswählen.
+# Ein Klick: https://render.com/deploy?repo=https://github.com/maxm10326-create/watchiwithbestie
+# Adresse danach: https://watchiwithbestie.onrender.com (der Name bestimmt die Adresse)
 services:
   - type: web
-    name: watch-party-server
+    name: watchiwithbestie
     runtime: node
     plan: free
+    region: frankfurt
     rootDir: server
     buildCommand: npm ci --omit=dev
     startCommand: npm start
@@ -20,8 +22,5 @@ services:
       # Feste Handy-Links: Render erzeugt das Geheimnis einmalig, danach bleibt es gleich.
       - key: STREAM_SECRET
         generateValue: true
-      # Cloudflare TURN (Handys in fremden Netzen) – Render fragt die Werte beim Anlegen ab.
-      - key: CF_TURN_KEY_ID
-        sync: false
-      - key: CF_TURN_API_TOKEN
-        sync: false
+      # Optional später im Dashboard ergänzen (Handys in fremden Netzen, siehe README 4.3):
+      # CF_TURN_KEY_ID, CF_TURN_API_TOKEN

@@ -237,6 +237,27 @@ export function attachStreamNamespace(io, context) {
   const viewersRoom = (stream) => `viewers:${stream.code}`;
   const waitRoom = (code) => `wait:${code}`;
 
+  // Kurzer Link: Die Startseite des Servers (https://name.onrender.com/) zeigt den Stream
+  // des Besitzer-PCs. HOME_CODE legt ihn fest, sonst gehört er dem ersten PC mit festem
+  // Link seit Serverstart (der PC holt ihn sich nach jedem Neustart beim Verbinden zurück).
+  const HOME_ROOM = 'wait:home';
+  let homeCode = normalizeCode(config.homeCode) || null;
+
+  function claimHome(stream) {
+    if (!stream.fixed) return false;
+    if (!homeCode) {
+      homeCode = stream.code;
+      log.info(`Startseite zeigt jetzt Stream ${homeCode}`);
+    }
+    return homeCode === stream.code;
+  }
+
+  /** Wartende Handys holen: per festem Link und – beim Besitzer-PC – per kurzem Link. */
+  function announceLive(stream) {
+    nsp.to(waitRoom(stream.code)).emit('stream-live', { code: stream.code });
+    if (stream.code === homeCode) nsp.to(HOME_ROOM).emit('stream-live', { code: stream.code, home: true });
+  }
+
   if (!config.streamSecret) {
     log.warn('STREAM_SECRET ist nicht gesetzt – feste Links funktionieren, sind aber nur mit eigenem Geheimnis wirklich fälschungssicher.');
   }
@@ -491,7 +512,8 @@ export function attachStreamNamespace(io, context) {
           nsp.to(viewersRoom(existing)).emit('settings', { allowControl });
         }
         attachHost(existing, socket);
-        nsp.to(waitRoom(existing.code)).emit('stream-live', { code: existing.code });
+        const home = claimHome(existing);
+        announceLive(existing);
         log.info(`Stream ${existing.code} vom selben PC übernommen`);
         ack({
           ok: true,
@@ -499,6 +521,7 @@ export function attachStreamNamespace(io, context) {
           code: existing.code,
           hostKey,
           fixed: true,
+          home,
           viewers: viewerList(existing),
           iceServers,
           maxViewers: config.maxViewers,
@@ -536,13 +559,15 @@ export function attachStreamNamespace(io, context) {
       socket.data.role = 'host';
       socket.join(allRoom(stream));
       // Handys, die den Link schon offen haben, steigen jetzt automatisch ein.
-      nsp.to(waitRoom(stream.code)).emit('stream-live', { code: stream.code });
-      log.info(`Stream ${stream.code} gestartet von ${stream.hostName}${stream.fixed ? ' (fester Link)' : ''}`);
+      const home = claimHome(stream);
+      announceLive(stream);
+      log.info(`Stream ${stream.code} gestartet von ${stream.hostName}${stream.fixed ? ' (fester Link)' : ''}${home ? ' – Startseite' : ''}`);
       ack({
         ok: true,
         code: stream.code,
         hostKey: stream.hostKey,
         fixed: stream.fixed,
+        home,
         iceServers,
         maxViewers: config.maxViewers,
         allowControl: stream.allowControl,
@@ -564,6 +589,7 @@ export function attachStreamNamespace(io, context) {
       ack({
         ok: true,
         code: stream.code,
+        home: claimHome(stream),
         viewers: viewerList(stream),
         iceServers,
         maxViewers: config.maxViewers,
@@ -622,6 +648,13 @@ export function attachStreamNamespace(io, context) {
     /* ---------- Zuschauer (Handy) ---------- */
 
     on('viewer:wait', (payload, ack) => {
+      if (payload.home === true) {
+        // Kurzer Link: Code des Besitzer-PCs nennen (falls schon bekannt) und auf ihn warten.
+        for (const room of socket.rooms) if (room.startsWith('wait:')) socket.leave(room);
+        socket.join(HOME_ROOM);
+        ack({ ok: true, home: true, code: homeCode, live: Boolean(homeCode && streams.has(homeCode)) });
+        return;
+      }
       const code = normalizeCode(payload.code);
       if (!code) {
         ack({ ok: false, error: 'INVALID_CODE', message: 'Ungültiger Link.' });

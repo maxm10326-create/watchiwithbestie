@@ -7,6 +7,16 @@ Zwei Modi:
 - **Party (Sync):** Jede Person schaut auf ihrem eigenen Rechner mit eigenem Abo. Die Extension überträgt **kein Video**, sondern nur Steuerbefehle (Play/Pause/Zeit) und Chat.
 - **Handy-Stream (Link & QR-Code):** Der PC spielt den Film, bis zu 4 Handys schauen per Link oder QR-Code im Browser zu – ohne App, ohne Konto, anonym – und steuern die Wiedergabe am PC. Bild und Ton kommen per WebRTC in **einem** Stream an und laufen daher am Handy lippensynchron. Details: [Abschnitt 4](#4-handy-stream-per-link--qr-code).
 
+## ⚡ Schnellstart – fertig in 3 Schritten
+
+[![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/maxm10326-create/watchiwithbestie)
+
+1. **Server online stellen (einmalig, kostenlos):** Auf den Knopf oben klicken → bei Render mit GitHub anmelden → **Deploy Blueprint**. Nach 2–3 Minuten läuft der Server unter **https://watchiwithbestie.onrender.com**.
+2. **Extension laden (nur am PC mit Abo):** Repo herunterladen (grüner Knopf **Code → Download ZIP**, entpacken) → `chrome://extensions` → **Entwicklermodus** an → **Entpackte Erweiterung laden** → Ordner `extension` wählen. Die Server-Adresse ist schon eingetragen.
+3. **Schauen:** Prime Video im Tab öffnen → Extension-Symbol → **Handy-Stream** → **Stream starten**. Deine Bestie öffnet einfach **https://watchiwithbestie.onrender.com** am Handy – egal in welchem Netz, auch bevor du startest (die Seite wartet und startet automatisch).
+
+Der Link bleibt immer derselbe. Hängt das Handy über Mobilfunk bei „Stream startet …“, fehlt noch das kostenlose TURN-Relay ([4.3](#43-handys-in-verschiedenen-netzwerken-anderes-wlan-mobilfunk)).
+
 ---
 
 ## Inhalt
@@ -117,7 +127,7 @@ Für die Entwicklung mit Auto-Reload: `npm run dev`.
 2. Oben rechts den **Entwicklermodus** aktivieren.
 3. **„Entpackte Erweiterung laden“** klicken und den Ordner **`extension`** auswählen (den Ordner, in dem `manifest.json` liegt).
 4. Über das Puzzle-Symbol in der Toolbar die Extension **anheften**.
-5. Popup öffnen → **Server-Einstellungen** → Server-URL prüfen (Standard `http://localhost:3000`) → **Verbindung testen**.
+5. Popup öffnen → **Server-Einstellungen** → Server-URL prüfen (Standard `https://watchiwithbestie.onrender.com`; für einen Server auf dem eigenen PC `http://localhost:3000` eintragen) → **Verbindung testen**.
 
 Nach Code-Änderungen an der Extension in `chrome://extensions` auf **↻ (Neu laden)** klicken. Offene Netflix-/Prime-Tabs werden automatisch neu versorgt.
 
@@ -175,7 +185,7 @@ Der PC spielt den Film (z. B. im Vollbild), die Handys schauen zu. Auf den Handy
    ```
 
    Das WLAN muss in Windows als **privates** Netzwerk eingestellt sein (Einstellungen → Netzwerk und Internet → WLAN → Netzwerkprofil „Privat“).
-3. Im Extension-Popup bleibt die Server-URL `http://localhost:3000`.
+3. Im Extension-Popup unter **Server** die URL `http://localhost:3000` eintragen → **Speichern**.
 4. Prime Video / Netflix im Tab öffnen und den Titel starten.
 5. Auf **genau diesem Tab** das Popup öffnen → Reiter **„Handy-Stream“** → **„Stream starten“**. Der Link wird kopiert, der QR-Code erscheint.
    - Der Link enthält automatisch die **Heimnetz-IP** deines PCs (z. B. `http://192.168.178.20:3000/w/K7QX2M`) – `localhost` könnten die Handys nicht öffnen. Hat der PC mehrere Netzwerke (LAN, WLAN, VPN), wählst du im Popup unter „Netzwerk-Adresse“ die richtige.
@@ -207,7 +217,7 @@ Der PC spielt den Film (z. B. im Vollbild), die Handys schauen zu. Auf den Handy
 
 Nur der PC braucht das Abo – die Handys sehen sein Live-Bild. Damit Handys von überall zuschauen können, braucht es zwei Dinge:
 
-**1. Server öffentlich betreiben (nicht auf dem PC).** Deploy auf Render wie in [Abschnitt 5](#5-deployment-damit-dein-freund-sich-von-überall-verbinden-kann) (am einfachsten per Blueprint – `render.yaml` legt `STREAM_SECRET` automatisch an). Dann im Popup unter **Server** die https-URL eintragen, z. B. `https://watch-party-server-abcd.onrender.com` → **Speichern**. Der Handy-Link zeigt ab jetzt auf diese Adresse und funktioniert in jedem Netz.
+**1. Server öffentlich betreiben (nicht auf dem PC).** Ein Klick auf [Deploy to Render](https://render.com/deploy?repo=https://github.com/maxm10326-create/watchiwithbestie) → mit GitHub anmelden → **Deploy Blueprint**. `render.yaml` legt alles an (Name `watchiwithbestie`, Region Frankfurt, `STREAM_SECRET`). Die Extension nutzt `https://watchiwithbestie.onrender.com` schon als Standard. Hängt Render wegen eines belegten Namens etwas an (z. B. `watchiwithbestie-x1y2.onrender.com`), diese Adresse im Popup unter **Server** eintragen → **Speichern**.
 
 **2. TURN-Relay einrichten.** Zwischen zwei fremden Netzen (vor allem Mobilfunk mit Carrier-NAT) klappt eine direkte Verbindung PC ↔ Handy oft nicht. Ein TURN-Relay leitet den Videostrom dann weiter. Empfohlen: **Cloudflare TURN** (1.000 GB pro Monat frei, danach 0,05 $/GB – ein 2-Stunden-Film in 1080p sind grob 3–5 GB pro Handy, und nur ein Teil der Verbindungen braucht überhaupt das Relay):
 
@@ -233,7 +243,8 @@ Alternativen: eigener [coturn](https://github.com/coturn/coturn)-Server mit `use
 
 ### 4.4 Fester Link – alles bleibt gemerkt
 
-- Der Link (z. B. `https://…onrender.com/w/K7QX2M`) ist **fest**: Die Extension merkt sich einen geheimen Schlüssel, der Server berechnet daraus immer denselben Code – auch nach PC-Neustart, Browser-Neustart oder Server-Neustart. Den Link einmal verschicken, fertig. Das Popup zeigt ihn unter **„Dein fester Link“** auch, wenn gerade kein Stream läuft.
+- **Kurzer Link:** Die Startseite des Servers – **https://watchiwithbestie.onrender.com** – zeigt direkt deinen Stream. Sie gehört dem ersten PC, der dort mit festem Link streamt (also dir); nach einem Server-Neustart holt sich dein PC sie beim Verbinden automatisch zurück. Wer sie dauerhaft festnageln will, trägt auf dem Server `HOME_CODE` = dein 6-stelliger Code ein (steht im Popup unter dem QR-Code).
+- Zusätzlich gibt es den Link mit Code (z. B. `https://…onrender.com/w/K7QX2M`). Beide sind **fest**: Die Extension merkt sich einen geheimen Schlüssel, der Server berechnet daraus immer denselben Code – auch nach PC-Neustart, Browser-Neustart oder Server-Neustart. Den Link einmal verschicken, fertig. Das Popup zeigt ihn unter **„Dein fester Link“** auch, wenn gerade kein Stream läuft.
 - **Handys warten automatisch:** Wer den Link öffnet, bevor du am PC startest (oder nachdem du beendet hast), sieht „Noch nicht live …“ bzw. „Pause …“. Sobald du **„Stream starten“** klickst, geht es dort ohne Neuladen los.
 - **Chat-Verlauf:** Die letzten 60 Nachrichten speichert die Extension am PC. Beim nächsten Start sehen die Handys sie unter „Vom letzten Mal“. Namen und Profilbilder merkt sich jedes Handy selbst.
 - **Neuen Link erzeugen** (Popup, nur bei beendetem Stream): Der alte Link wird ungültig, der Chat-Verlauf gelöscht – praktisch, wenn der Link in falsche Hände geraten ist.
@@ -291,7 +302,7 @@ git push -u origin main
 
    | Feld | Wert |
    | --- | --- |
-   | Name | `watch-party-server` (frei wählbar) |
+   | Name | `watchiwithbestie` (bestimmt die Adresse) |
    | Region | `Frankfurt (EU Central)` |
    | Branch | `main` |
    | **Root Directory** | **`server`** |
@@ -303,10 +314,10 @@ git push -u origin main
 4. **Advanced** → Health Check Path: `/health`
 5. **Environment Variables** (empfohlen): `CORS_ORIGINS` = `chrome-extension://*` · `STREAM_SECRET` = ein langer Zufallswert (für feste Handy-Links, danach nie mehr ändern) · für Handys in fremden Netzen zusätzlich `CF_TURN_KEY_ID` und `CF_TURN_API_TOKEN` ([4.3](#43-handys-in-verschiedenen-netzwerken-anderes-wlan-mobilfunk))
 6. **Create Web Service** klicken und warten, bis „Live“ angezeigt wird.
-7. Die URL steht oben, z. B. `https://watch-party-server-abcd.onrender.com`. Test: `…onrender.com/health` im Browser öffnen.
+7. Die URL steht oben, z. B. `https://watchiwithbestie.onrender.com`. Test: `…onrender.com/health` im Browser öffnen.
 8. Beide tragen diese **https-URL** im Popup unter **Server-Einstellungen** ein → **Speichern**.
 
-**Alternative mit Blueprint:** Render → **New → Blueprint** → Repo wählen. Render liest die mitgelieferte `render.yaml` und richtet alles automatisch ein.
+**Einfacher mit Blueprint:** der Knopf **Deploy to Render** im [Schnellstart](#-schnellstart--fertig-in-3-schritten) – oder Render → **New → Blueprint** → Repo wählen. Render liest die mitgelieferte `render.yaml` und richtet alles automatisch ein (inkl. `STREAM_SECRET`, Region Frankfurt).
 
 **Wichtig beim Free-Plan:**
 
@@ -336,14 +347,14 @@ git push -u origin main
 
 ## 6. Tests
 
-**Server (36 Integrationstests mit echtem Socket.io-Client):**
+**Server (39 Integrationstests mit echtem Socket.io-Client):**
 
 ```powershell
 cd server
 npm test
 ```
 
-Geprüft werden u. a. helmet-/CORS-Header (auch am Socket.io-Handshake), Raum-Codes, Sync-Events, Heartbeat-Regeln, Buffering-Freeze, Reconnect, Host-Übergabe, URL-Whitelist, Rate-Limits, Origin-Sperre für WebSockets sowie dass die gebündelte `extension/lib/socket.io.min.js` per reinem WebSocket verbindet (wie im Service Worker). Für den Handy-Stream: Zuschauer-Seite samt CSP, QR-Code nur für Zuschauer-Links, Heimnetz-Adressen, TURN-Zugangsdaten, Signalisierung, Steuerung, Sperre, Chat, Qualitätswunsch, PC-Reconnect mit Schlüssel, Ablauf nach Verbindungsverlust, Limit und Entfernen von Handys, fester Link (gleicher Code auch nach Server-Neustart), Warteraum, Chat-Verlauf und Cloudflare-TURN (gegen einen lokalen Mock, inkl. Cache und Ausfall).
+Geprüft werden u. a. helmet-/CORS-Header (auch am Socket.io-Handshake), Raum-Codes, Sync-Events, Heartbeat-Regeln, Buffering-Freeze, Reconnect, Host-Übergabe, URL-Whitelist, Rate-Limits, Origin-Sperre für WebSockets sowie dass die gebündelte `extension/lib/socket.io.min.js` per reinem WebSocket verbindet (wie im Service Worker). Für den Handy-Stream: Zuschauer-Seite samt CSP, QR-Code nur für Zuschauer-Links, Heimnetz-Adressen, TURN-Zugangsdaten, Signalisierung, Steuerung, Sperre, Chat, Qualitätswunsch, PC-Reconnect mit Schlüssel, Ablauf nach Verbindungsverlust, Limit und Entfernen von Handys, fester Link (gleicher Code auch nach Server-Neustart), Warteraum, kurzer Link (Startseite), Chat-Verlauf und Cloudflare-TURN (gegen einen lokalen Mock, inkl. Cache und Ausfall).
 
 **Extension (statische Prüfung):**
 
@@ -362,7 +373,7 @@ npm test
 `npm test` führt beide Tests aus, einzeln: `npm run party` bzw. `npm run stream`.
 
 - **Party (`run.mjs`, 17 Schritte):** startet das Backend und eine lokale Fake-Netflix-Seite (`www.netflix.com` wird per `--host-resolver-rules` auf `127.0.0.1` umgeleitet, kein Account nötig) und prüft Raum erstellen/beitreten, Play/Pause/Seek in beide Richtungen, Echo-Freiheit, Drift-Korrektur per Heartbeat, Chat per Enter, Tastatur-Isolation, Typing, Reactions, Emoji-Picker, Reload-Persistenz, automatischer Folgenwechsel und Host-Übergabe.
-- **Handy-Stream (`stream.mjs`, 23 Schritte):** PC mit Extension plus zwei emulierte Handys (Hoch- und Querformat, Touch). Die Tab-Aufnahme selbst braucht einen echten Klick und wird durch ein bewegtes 1440p-Testbild mit Sinuston ersetzt; alles danach ist der echte Code. Geprüft: Handy öffnet den festen Link vor dem Start und steigt automatisch ein, Beitritt per Link, Bild **und** Ton im selben Stream, 1440p-Empfang, Latenz, Verbindungsweg, 720p nur für ein Handy, Play/Pause/Doppeltipp-Spulen steuern das Video am PC, Chat mit Ungelesen-Zähler bei ausgeblendetem Chat, Steuer-Sperre, Schwarzbild-Hinweis, Popup mit QR-Code, Abmelden, Stream-Ende mit wartendem Handy, gespeicherter Link + Chat, „Dein fester Link“ im Popup und Neustart mit gleichem Code und Chat-Verlauf.
+- **Handy-Stream (`stream.mjs`, 23 Schritte):** PC mit Extension plus zwei emulierte Handys (Hoch- und Querformat, Touch). Die Tab-Aufnahme selbst braucht einen echten Klick und wird durch ein bewegtes 1440p-Testbild mit Sinuston ersetzt; alles danach ist der echte Code. Geprüft: Handy öffnet den kurzen Link (Startseite) vor dem Start und steigt automatisch ein, Beitritt per Link, Bild **und** Ton im selben Stream, 1440p-Empfang, Latenz, Verbindungsweg, 720p nur für ein Handy, Play/Pause/Doppeltipp-Spulen steuern das Video am PC, Chat mit Ungelesen-Zähler bei ausgeblendetem Chat, Steuer-Sperre, Schwarzbild-Hinweis, Popup mit QR-Code, Abmelden, Stream-Ende mit wartendem Handy, gespeicherter Link + Chat, „Dein fester Link“ im Popup und Neustart mit gleichem Code und Chat-Verlauf.
 
 - Standard-Browser ist **Microsoft Edge** (`BROWSER_CHANNEL=msedge`). Google Chrome ab Version 137 ignoriert `--load-extension`; nutze dann Edge, Chromium oder „Chrome for Testing“ über `BROWSER_PATH`.
 - Sichtbar ausführen: `$env:HEADED = "1"; npm test`
@@ -422,6 +433,7 @@ Alles auf einmal aus dem Hauptverzeichnis: `npm test` (Server-Tests + Extension-
 | `TURN_SECRET` | – | Alternativ: coturn `use-auth-secret` → kurzlebige Zugangsdaten pro Verbindung |
 | `TURN_TTL_SECONDS` | `21600` | Gültigkeit dieser Zugangsdaten (6 h) |
 | `CF_TURN_KEY_ID` / `CF_TURN_API_TOKEN` | – | Cloudflare TURN: Turn Token ID und API Token ([4.3](#43-handys-in-verschiedenen-netzwerken-anderes-wlan-mobilfunk)). Lässt sich mit `TURN_*` kombinieren. |
+| `HOME_CODE` | – | Stream-Code, den die Startseite (kurzer Link) zeigt. Leer = erster PC mit festem Link seit Serverstart. |
 | `STREAM_SECRET` | eingebauter Wert | Geheimnis, aus dem die festen Stream-Links berechnet werden. Einmal setzen, nie ändern (Render-Blueprint erzeugt es automatisch). |
 
 Raum-Codes bestehen aus 6 Zeichen (Großbuchstaben und Ziffern, ohne die verwechselbaren `0/O` und `1/I`) und werden mit `nanoid` (`customAlphabet`) kollisionsfrei erzeugt.

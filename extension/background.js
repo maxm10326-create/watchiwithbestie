@@ -15,7 +15,10 @@ importScripts('lib/socket.io.min.js');
 
 /* global io */
 
-const DEFAULT_SERVER_URL = 'http://localhost:3000';
+// Öffentlicher Server auf Render (render.yaml: Dienst "watchiwithbestie").
+const DEFAULT_SERVER_URL = 'https://watchiwithbestie.onrender.com';
+// Früherer Standard: einmalig auf den öffentlichen Server umstellen.
+const LEGACY_DEFAULT_SERVER_URL = 'http://localhost:3000';
 const CONTENT_PORT_NAME = 'watchparty-content';
 const SUPPORTED_HOSTS = ['netflix.com', 'primevideo.com', 'amazon.de'];
 const CONTENT_MATCHES = ['*://*.netflix.com/*', '*://*.amazon.de/*', '*://*.primevideo.com/*'];
@@ -134,7 +137,12 @@ async function tabExists(tabId) {
 /* ------------------------------------------------------------------ */
 
 async function init() {
-  const stored = await chrome.storage.local.get(['serverUrl', 'nickname', 'clientId', 'muted', 'room']);
+  const stored = await chrome.storage.local.get(['serverUrl', 'nickname', 'clientId', 'muted', 'room', 'serverUrlMigrated']);
+  if (!stored.serverUrlMigrated) {
+    // Wer noch den alten Standard (localhost) eingetragen hat, bekommt einmalig den öffentlichen Server.
+    if (normalizeServerUrl(stored.serverUrl) === LEGACY_DEFAULT_SERVER_URL) delete stored.serverUrl;
+    await chrome.storage.local.set({ serverUrlMigrated: true });
+  }
   settings.serverUrl = normalizeServerUrl(stored.serverUrl) || DEFAULT_SERVER_URL;
   settings.nickname = sanitizeNickname(stored.nickname);
   settings.muted = stored.muted === true;

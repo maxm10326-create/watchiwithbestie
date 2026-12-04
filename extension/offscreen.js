@@ -27,7 +27,10 @@
   const AUDIO_BITRATE = 192_000;
   const START_BITRATE_KBPS = 4000;
   const VIDEO_CODEC_ORDER = ['video/H264', 'video/VP9', 'video/VP8', 'video/AV1'];
-  const CONNECT_TIMEOUT_MS = 60_000;
+  // Render Free schläft nach 15 min ohne Anfragen; das Aufwachen dauert bis zu ~1 Minute.
+  const CONNECT_TIMEOUT_MS = 90_000;
+  // Solange gestreamt wird, den Server mit einer kleinen Anfrage wach halten.
+  const KEEP_AWAKE_MS = 4 * 60_000;
   const MEDIA_STALE_MS = 5000;
   const BLACK_CHECK_MS = 2000;
   const BLACK_CHECKS_NEEDED = 4;
@@ -54,6 +57,7 @@
     blackScreen: false,
     chat: [],
     fixedLink: false,
+    homeLink: false,
     persistTimer: null,
     audio: null,
     probe: null,
@@ -175,10 +179,16 @@
   /* Zustand nach außen (Popup / Service Worker)                         */
   /* ================================================================== */
 
+  function linkBase() {
+    return state.settings.linkBase && state.links.lanBases.includes(state.settings.linkBase) ? state.settings.linkBase : state.links.base;
+  }
+
+  /** Kurzer Link (Startseite des Servers), wenn dieser PC dort der Besitzer ist – sonst /w/CODE. */
   function viewerUrl() {
     if (!state.code) return null;
-    const base = state.settings.linkBase && state.links.lanBases.includes(state.settings.linkBase) ? state.settings.linkBase : state.links.base;
-    return base ? `${base}/w/${state.code}` : null;
+    const base = linkBase();
+    if (!base) return null;
+    return state.homeLink ? `${base}/` : `${base}/w/${state.code}`;
   }
 
   function mediaFresh() {
@@ -195,7 +205,8 @@
       viewerUrl: url,
       qrUrl: url && state.serverUrl ? `${state.serverUrl}/api/qr.svg?url=${encodeURIComponent(url)}` : null,
       fixedLink: state.fixedLink,
-      links: { ...state.links, selected: url ? url.replace(/\/w\/[A-Z0-9]+$/, '') : null },
+      homeLink: state.homeLink,
+      links: { ...state.links, selected: url ? linkBase() : null },
       tabId: state.tabId,
       settings: { ...state.settings },
       capture: { ...state.capture },
@@ -682,6 +693,7 @@
     state.code = response.code;
     state.hostKey = response.hostKey || state.hostKey;
     state.fixedLink = response.fixed === true;
+    state.homeLink = response.home === true;
     state.iceServers = response.iceServers || [];
     state.maxViewers = response.maxViewers;
     if (Array.isArray(response.chat)) state.chat = response.chat.slice(-CHAT_KEEP);
@@ -832,6 +844,7 @@
     state.tabId = typeof tabId === 'number' ? tabId : null;
     state.hostKey = typeof hostKey === 'string' && /^[A-Za-z0-9_-]{32,64}$/.test(hostKey) ? hostKey : null;
     state.fixedLink = false;
+    state.homeLink = false;
     state.chat = Array.isArray(history) ? history.filter((message) => message && message.type === 'user').slice(-CHAT_KEEP) : [];
     state.media = null;
     publish();
@@ -872,6 +885,13 @@
           if (!mediaFresh()) publish();
         }, 2000),
       );
+      if (!state.links.isLocal) {
+        state.timers.push(
+          setInterval(() => {
+            fetch(`${state.serverUrl}/health`, { cache: 'no-store' }).catch(() => {});
+          }, KEEP_AWAKE_MS),
+        );
+      }
       await relayToTab({ type: 'wp-stream-status', active: true });
       sendMedia();
       publish();
@@ -911,6 +931,7 @@
     state.code = null;
     state.hostKey = null;
     state.fixedLink = false;
+    state.homeLink = false;
     state.startedAt = null;
     state.status = 'idle';
     publish();

@@ -449,6 +449,70 @@ describe('Fester Link, Warteraum und Chat-Verlauf', () => {
   });
 });
 
+describe('Kurzer Link (Startseite zeigt den Stream des Besitzer-PCs)', () => {
+  const keyA = 'A'.repeat(8) + crypto.randomBytes(18).toString('base64url');
+  const keyB = 'B'.repeat(8) + crypto.randomBytes(18).toString('base64url');
+  const opened = [];
+
+  after(async () => {
+    for (const socket of sockets) socket.disconnect();
+    await Promise.all(opened.map((server) => server.close()));
+  });
+
+  async function freshServer(overrides = {}) {
+    const server = await startServer({ port: 0, host: '127.0.0.1', logLevel: 'silent', streamSecret: 'kurz-geheim', ...overrides });
+    opened.push(server);
+    return server;
+  }
+
+  test('QR-Code auch für den kurzen Link', () => {
+    assert.equal(sanitizeViewerUrl('https://watchiwithbestie.onrender.com'), 'https://watchiwithbestie.onrender.com/');
+    assert.equal(sanitizeViewerUrl('https://watchiwithbestie.onrender.com/?x=1#y'), 'https://watchiwithbestie.onrender.com/');
+    assert.equal(sanitizeViewerUrl('https://evil.example/phish'), null);
+  });
+
+  test('Erster PC mit festem Link bekommt die Startseite, wartende Handys steigen ein', async () => {
+    const server = await freshServer();
+    const viewer = await connect(server.port);
+    assert.deepEqual(await viewer.emitWithAck('viewer:wait', { home: true }), { ok: true, home: true, code: null, live: false });
+
+    // Stream ohne festen Link übernimmt die Startseite nicht
+    const random = await createStream(server.port);
+    assert.equal(random.created.home, false);
+
+    const liveSeen = waitFor(viewer, 'stream-live');
+    const owner = await createStream(server.port, { hostKey: keyA });
+    assert.equal(owner.created.home, true);
+    assert.deepEqual(await liveSeen, { code: owner.code, home: true });
+
+    const late = await connect(server.port);
+    assert.deepEqual(await late.emitWithAck('viewer:wait', { home: true }), { ok: true, home: true, code: owner.code, live: true });
+
+    // Ein zweiter PC mit festem Link bekommt sie nicht – auch nicht, wenn der Besitzer pausiert
+    await owner.host.emitWithAck('host:end', {});
+    const second = await createStream(server.port, { hostKey: keyB });
+    assert.equal(second.created.home, false);
+    assert.deepEqual(await late.emitWithAck('viewer:wait', { home: true }), { ok: true, home: true, code: owner.code, live: false });
+
+    // Besitzer startet wieder -> Startseite meldet ihn erneut
+    const relive = waitFor(late, 'stream-live');
+    const back = await createStream(server.port, { hostKey: keyA });
+    assert.equal(back.created.home, true);
+    assert.deepEqual(await relive, { code: owner.code, home: true });
+  });
+
+  test('HOME_CODE nagelt die Startseite auf einen PC fest', async () => {
+    const helper = await freshServer();
+    const codeB = helper.streamHub.deriveCode(keyB);
+    const server = await freshServer({ homeCode: codeB.toLowerCase() });
+    const first = await createStream(server.port, { hostKey: keyA });
+    assert.equal(first.created.home, false, 'erster PC darf die festgelegte Startseite nicht übernehmen');
+    const owner = await createStream(server.port, { hostKey: keyB });
+    assert.equal(owner.created.home, true);
+    assert.equal(owner.code, codeB);
+  });
+});
+
 describe('Cloudflare-TURN', () => {
   let server;
   let mock;

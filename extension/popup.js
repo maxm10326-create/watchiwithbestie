@@ -8,7 +8,7 @@
 (() => {
   'use strict';
 
-  const DEFAULT_SERVER_URL = 'http://localhost:3000';
+  const DEFAULT_SERVER_URL = 'https://watchiwithbestie.onrender.com';
   const SUPPORTED_HOSTS = ['netflix.com', 'primevideo.com', 'amazon.de'];
   const STREAM_QUALITIES = ['1440', '1080', '720'];
   const $ = (id) => document.getElementById(id);
@@ -510,6 +510,9 @@
     els.streamSaved.hidden = !showSaved;
     if (showSaved && document.activeElement !== els.streamSavedLink) els.streamSavedLink.value = savedLink.viewerUrl;
     els.streamFixedHint.hidden = !(hasLink && current.fixedLink);
+    els.streamFixedHint.textContent = current.homeLink
+      ? 'Dein kurzer Link – bleibt immer gleich, auch nach PC-Neustart.'
+      : 'Fester Link – bleibt auch beim nächsten Mal gleich.';
     els.streamStartBtn.hidden = running;
     els.streamStopBtn.hidden = !running;
     if (!running) {
@@ -638,8 +641,13 @@
       return;
     }
     const slowHint = setTimeout(() => showMessage('Verbinde mit dem Server …', 'info'), 3000);
+    const wakeHint = setTimeout(
+      () => showMessage('Server wacht gerade auf – beim ersten Start bis zu 1 Minute. Popup kann offen bleiben …', 'info'),
+      10000,
+    );
     const response = await send('popup:stream-start', { streamId, tabId: activeTab.id, settings: streamOptions });
     clearTimeout(slowHint);
+    clearTimeout(wakeHint);
     setBusy(els.streamStartBtn, false);
     if (response.state) streamState = response.state;
     renderStream();

@@ -92,6 +92,8 @@ export function loadConfig(overrides = {}) {
     cfTurnApiBase: (process.env.CF_TURN_API_BASE || '').trim(),
     // Geheimnis für feste Stream-Links (Render: automatisch erzeugen lassen)
     streamSecret: process.env.STREAM_SECRET || '',
+    // Kurzer Link: Startseite (/) zeigt diesen Stream-Code. Leer = erster PC mit festem Link.
+    homeCode: (process.env.HOME_CODE || '').trim(),
     ...overrides,
   };
 }
@@ -177,8 +179,9 @@ export function sanitizeVideoUrl(value) {
 }
 
 /**
- * Nur Zuschauer-Links (`http(s)://host[:port]/w/CODE`) dürfen als QR-Code
- * erzeugt werden – der Endpunkt ist kein allgemeiner QR-Generator.
+ * Nur Zuschauer-Links (`http(s)://host[:port]/w/CODE` oder der kurze Link
+ * `http(s)://host[:port]/`) dürfen als QR-Code erzeugt werden – der Endpunkt
+ * ist kein allgemeiner QR-Generator.
  */
 export function sanitizeViewerUrl(value) {
   if (typeof value !== 'string' || value.length === 0 || value.length > 300) return null;
@@ -186,6 +189,7 @@ export function sanitizeViewerUrl(value) {
     const url = new URL(value);
     if (url.protocol !== 'http:' && url.protocol !== 'https:') return null;
     if (url.username || url.password) return null;
+    if (url.pathname === '/') return `${url.origin}/`;
     const match = url.pathname.match(/^\/w\/([A-Za-z0-9]{6})\/?$/);
     const code = match ? normalizeRoomCode(match[1]) : null;
     if (!code) return null;
