@@ -58,6 +58,7 @@
     streamEmpty: $('streamEmpty'),
     streamQuality: $('streamQuality'),
     optControl: $('optControl'),
+    optRemote: $('optRemote'),
     optLocalAudio: $('optLocalAudio'),
     streamStartBtn: $('streamStartBtn'),
     streamStopBtn: $('streamStopBtn'),
@@ -73,7 +74,7 @@
   let activeTab = null;
   let state = null;
   let streamState = { status: 'idle', viewers: [] };
-  let streamOptions = { quality: '1440', allowControl: true, localAudio: true };
+  let streamOptions = { quality: '1440', allowControl: true, allowRemote: true, localAudio: true };
   let busy = false;
   let messageTimer = null;
   let lastQrUrl = null;
@@ -494,6 +495,8 @@
       button.classList.toggle('is-active', button.dataset.quality === streamOptions.quality);
     }
     els.optControl.checked = streamOptions.allowControl;
+    els.optRemote.checked = streamOptions.allowRemote;
+    els.optRemote.disabled = !streamOptions.allowControl;
     els.optLocalAudio.checked = streamOptions.localAudio;
   }
 
@@ -536,6 +539,7 @@
       streamOptions = {
         quality: STREAM_QUALITIES.includes(current.settings.quality) ? current.settings.quality : streamOptions.quality,
         allowControl: current.settings.allowControl !== false,
+        allowRemote: current.settings.allowRemote !== false,
         localAudio: current.settings.localAudio !== false,
       };
     }
@@ -794,6 +798,7 @@
       if (button && STREAM_QUALITIES.includes(button.dataset.quality)) updateStreamOptions({ quality: button.dataset.quality });
     });
     els.optControl.addEventListener('change', () => updateStreamOptions({ allowControl: els.optControl.checked }));
+    els.optRemote.addEventListener('change', () => updateStreamOptions({ allowRemote: els.optRemote.checked }));
     els.optLocalAudio.addEventListener('change', () => updateStreamOptions({ localAudio: els.optLocalAudio.checked }));
 
     chrome.runtime.onMessage.addListener((message) => {
@@ -821,6 +826,7 @@
       streamOptions = {
         quality: STREAM_QUALITIES.includes(stored.streamOptions.quality) ? stored.streamOptions.quality : '1440',
         allowControl: stored.streamOptions.allowControl !== false,
+        allowRemote: stored.streamOptions.allowRemote !== false,
         localAudio: stored.streamOptions.localAudio !== false,
       };
     }

@@ -207,6 +207,34 @@ describe('Handy-Stream', () => {
     assert.equal((await viewer.emitWithAck('control', { action: 'seek', time: -5 })).error, 'INVALID_TIME');
     assert.equal((await viewer.emitWithAck('control', { action: 'rm -rf' })).error, 'INVALID_ACTION');
 
+    // Fernbedienung Handy -> PC (Film aussuchen): nur geprüfte Befehle kommen an
+    const tapSeen = waitFor(stream.host, 'remote');
+    assert.equal((await viewer.emitWithAck('remote', { action: 'tap', x: 0.25, y: 0.123456, evil: 'x' })).ok, true);
+    assert.deepEqual(await tapSeen, {
+      action: 'tap',
+      x: 0.25,
+      y: 0.1235,
+      from: { id: info.id, name: 'Anna', avatar: info.avatar },
+    });
+    const typeSeen = waitFor(stream.host, 'remote');
+    await viewer.emitWithAck('remote', { action: 'type', text: 'Bat\u0000man\n', replace: true });
+    const typed = await typeSeen;
+    assert.equal(typed.text, 'Batman');
+    assert.equal(typed.replace, true);
+    const openSeen = waitFor(stream.host, 'remote');
+    await viewer.emitWithAck('remote', { action: 'open', site: 'youtube' });
+    assert.equal((await openSeen).site, 'youtube');
+    for (const bad of [
+      { action: 'tap', x: 1.5, y: 0.5 },
+      { action: 'scroll', x: 0.5, y: 0.5 },
+      { action: 'type', text: '   ' },
+      { action: 'key', key: 'F12' },
+      { action: 'open', site: 'evil.example' },
+      { action: 'eval' },
+    ]) {
+      assert.equal((await viewer.emitWithAck('remote', bad)).error, 'INVALID_ACTION', JSON.stringify(bad));
+    }
+
     // Status PC -> Handys
     const mediaSeen = waitFor(viewer, 'media');
     await stream.host.emitWithAck('host:media', {
@@ -229,6 +257,7 @@ describe('Handy-Stream', () => {
     assert.deepEqual(await settingsSeen, { allowControl: false });
     const blocked = await viewer.emitWithAck('control', { action: 'pause' });
     assert.equal(blocked.error, 'CONTROL_DISABLED');
+    assert.equal((await viewer.emitWithAck('remote', { action: 'back' })).error, 'CONTROL_DISABLED');
     await stream.host.emitWithAck('host:settings', { allowControl: true });
 
     // Chat in beide Richtungen

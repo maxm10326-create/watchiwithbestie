@@ -57,7 +57,19 @@ const WAV = createWav();
 const PAGE = `<!doctype html>
 <html lang="de"><head><meta charset="utf-8"><title>Fake Netflix</title>
 <style>body{margin:0;background:#141414}video{width:960px;height:540px;background:#000}</style></head>
-<body><div class="watch-video"><video id="player" src="/media/1.wav" preload="auto"></video></div></body></html>`;
+<body><div class="watch-video"><video id="player" src="/media/1.wav" preload="auto"></video></div>
+<button id="pick" style="position:absolute;left:1000px;top:80px;width:220px;height:60px">Film A</button>
+<button id="buy" style="position:absolute;left:1000px;top:180px;width:220px;height:60px">Leihen 3,99 €</button>
+<form id="sf" style="position:absolute;left:1000px;top:280px"><input id="q" type="search" name="q" style="width:220px;height:40px"></form>
+<div style="height:3000px"></div>
+<script>
+window.__clicks = [];
+document.addEventListener('click', (event) => window.__clicks.push(event.target.id || event.target.tagName));
+document.getElementById('sf').addEventListener('submit', (event) => {
+  event.preventDefault();
+  window.__submitted = document.getElementById('q').value;
+});
+</script></body></html>`;
 // Nachbauten der Player-Seiten von YouTube und HBO Max (gleiche Struktur, kein echter Dienst).
 // Beide Domains gehen nur per HTTPS (HSTS) – der Test liefert Seite und Medium per
 // Request-Interception aus (ein lokaler Server wäre für die Seite "Local Network Access").
@@ -554,6 +566,74 @@ try {
     await page.locator('#btn-fullscreen').tap();
     await page.locator('#app:not(.is-fs):not(.chat-hidden)').waitFor({ timeout: 5000 });
     notes.push(`Vollbild: Video ${layout.videoW}×${layout.videoH} = ganzer Bildschirm, Chat danach wieder da`);
+  });
+
+  await step('Fernbedienung: Handy sucht am PC aus (Tippen, Suchen, Wischen), Leihen bleibt gesperrt', async () => {
+    const page = viewers.quer.page;
+    await player.evaluate(() => {
+      window.__clicks = [];
+      window.__submitted = null;
+      window.scrollTo(0, 0);
+    });
+    await page.locator('#btn-remote:not([hidden])').waitFor({ timeout: 8000 });
+    if (await page.locator('#app.controls-hidden').count()) await page.keyboard.press('Shift');
+    await page.locator('#btn-remote').tap();
+    await page.locator('#app.is-remote').waitFor({ timeout: 3000 });
+
+    const viewport = await player.evaluate(() => ({ w: window.innerWidth, h: window.innerHeight }));
+    const centerOf = (id) =>
+      player.evaluate((id) => {
+        const rect = document.getElementById(id).getBoundingClientRect();
+        return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
+      }, id);
+    // PC-Position -> Stelle im Handy-Bild (gleiche Rechnung wie videoPoint(), nur umgekehrt)
+    const onPhone = (pc) =>
+      page.evaluate(
+        ({ x, y }) => {
+          const video = document.getElementById('video');
+          const box = video.getBoundingClientRect();
+          const scale = Math.min(box.width / video.videoWidth, box.height / video.videoHeight);
+          const width = video.videoWidth * scale;
+          const height = video.videoHeight * scale;
+          return { x: box.left + (box.width - width) / 2 + x * width, y: box.top + (box.height - height) / 2 + y * height };
+        },
+        { x: pc.x / viewport.w, y: pc.y / viewport.h },
+      );
+    const tapPc = async (id) => {
+      const point = await onPhone(await centerOf(id));
+      await page.touchscreen.tap(point.x, point.y);
+    };
+
+    await tapPc('pick');
+    await eventually(() => player.evaluate(() => window.__clicks.includes('pick')), { message: 'Tippen kam am PC nicht als Klick an' });
+
+    await tapPc('buy');
+    await sleep(800);
+    if (await player.evaluate(() => window.__clicks.includes('buy'))) throw new Error('Leihen-Knopf wurde vom Handy geklickt');
+
+    await tapPc('q');
+    await eventually(() => player.evaluate(() => document.activeElement && document.activeElement.id === 'q'), {
+      message: 'Suchfeld am PC nicht ausgewählt',
+    });
+    await page.locator('[data-remote="keyboard"]').tap();
+    await page.locator('#remote-text').fill('Batman');
+    await page.locator('#remote-text').press('Enter');
+    await eventually(() => player.evaluate(() => window.__submitted === 'Batman'), { message: 'Suche kam am PC nicht an' });
+
+    // Wischen nach oben -> Seite am PC scrollt nach unten
+    const box = await page.locator('#video').boundingBox();
+    const x = box.x + box.width * 0.3;
+    await page.mouse.move(x, box.y + box.height * 0.7);
+    await page.mouse.down();
+    await page.mouse.move(x, box.y + box.height * 0.3, { steps: 6 });
+    await page.mouse.up();
+    await eventually(() => player.evaluate(() => window.scrollY > 100), { message: 'Wischen scrollt am PC nicht' });
+    await shot(page, 'stream-phone-remote.png');
+
+    await page.locator('[data-remote="done"]').tap();
+    await page.locator('#app:not(.is-remote)').waitFor({ timeout: 3000 });
+    await player.evaluate(() => window.scrollTo(0, 0));
+    notes.push('Fernbedienung: Tippen = Klick, Suche, Wischen = Scrollen klappen; „Leihen“ blieb gesperrt');
   });
 
   await step('Host sperrt die Steuerung → Handys können nichts mehr auslösen', async () => {

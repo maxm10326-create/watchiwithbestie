@@ -2490,9 +2490,294 @@
       return { ok: true };
     }
 
+    /* ---------------- Fernbedienung: Film am Handy aussuchen ---------------- */
+    // Das Handy sieht genau diesen Tab. Tippt es aufs Bild, klicken wir hier an derselben
+    // Stelle; Wischen scrollt, Text landet im Suchfeld. Kaufen, Leihen, Abos und Konto-
+    // Seiten bleiben gesperrt – das geht nur direkt am PC.
+
+    const REMOTE_HOMES = {
+      prime: 'https://www.primevideo.com/',
+      youtube: 'https://www.youtube.com/',
+      hbomax: 'https://play.hbomax.com/',
+      netflix: 'https://www.netflix.com/browse',
+    };
+    const BLOCKED_LABEL =
+      /(kauf|leih|miete|bestell|abonn|mitglied|probe(monat|abo|zeit)|(gratis|kostenlos|jetzt) testen|zahlung|abmeld|konto|lösch|\b(buy|rent|order|subscri\w*|member\w*|trial|upgrade|payment|billing|sign ?out|log ?out|account|delete)\b)/i;
+    const BLOCKED_PATH =
+      /(settings|einstellung|account|konto|payment|billing|purchase|checkout|subscription|membership|signout|logout|\/gp\/(buy|cart|prime|css|your-account)|\/offers?\b)/i;
+    const SEARCH_FIELDS = [
+      'input[type="search"]',
+      'input[name="search_query"]',
+      'input[name="phrase"]',
+      'input[name*="search" i]',
+      'input[data-uia*="search" i]',
+      'input[aria-label*="such" i]',
+      'input[placeholder*="such" i]',
+      'input[aria-label*="search" i]',
+      'input[placeholder*="search" i]',
+    ];
+
+    function remoteUrlAllowed(value) {
+      let url;
+      try {
+        url = new URL(value, location.href);
+      } catch {
+        return false;
+      }
+      if (!isAllowedVideoUrl(url.href) || BLOCKED_PATH.test(url.pathname)) return false;
+      // amazon.de: nur der Video-Bereich, nicht der Shop.
+      if (/(^|\.)amazon\.de$/i.test(url.hostname) && !url.pathname.startsWith('/gp/video')) return false;
+      return true;
+    }
+
+    function deepElementFromPoint(x, y) {
+      let element = document.elementFromPoint(x, y);
+      while (element && element.shadowRoot) {
+        const inner = element.shadowRoot.elementFromPoint(x, y);
+        if (!inner || inner === element) break;
+        element = inner;
+      }
+      return element;
+    }
+
+    function deepActiveElement() {
+      let element = document.activeElement;
+      while (element && element.shadowRoot && element.shadowRoot.activeElement) element = element.shadowRoot.activeElement;
+      return element;
+    }
+
+    function isTextField(element) {
+      if (!element || element.disabled || element.readOnly) return false;
+      if (element.isContentEditable || element.tagName === 'TEXTAREA') return true;
+      // Nie in Passwort-, E-Mail- oder Zahlungsfelder schreiben.
+      return element.tagName === 'INPUT' && /^(text|search)$/i.test(element.type || 'text');
+    }
+
+    function labelOf(element) {
+      const text = element.getAttribute('aria-label') || element.getAttribute('title') || element.value || element.textContent || '';
+      return String(text).replace(/\s+/g, ' ').trim().slice(0, 160);
+    }
+
+    function closestAcrossShadow(element, selector) {
+      let node = element;
+      while (node) {
+        const match = node.closest ? node.closest(selector) : null;
+        if (match) return match;
+        const root = node.getRootNode ? node.getRootNode() : null;
+        node = root && root.host ? root.host : null;
+      }
+      return null;
+    }
+
+    function showTapMark(x, y, blocked = false) {
+      const mark = document.createElement('div');
+      Object.assign(mark.style, {
+        position: 'fixed',
+        left: `${x - 20}px`,
+        top: `${y - 20}px`,
+        width: '40px',
+        height: '40px',
+        borderRadius: '50%',
+        border: `3px solid ${blocked ? '#ff6b6b' : '#ffffff'}`,
+        boxShadow: '0 0 0 2px rgba(0, 0, 0, 0.35)',
+        boxSizing: 'border-box',
+        pointerEvents: 'none',
+        zIndex: '2147483647',
+      });
+      document.documentElement.append(mark);
+      const done = () => mark.remove();
+      mark
+        .animate([{ transform: 'scale(0.5)', opacity: 1 }, { transform: 'scale(1.4)', opacity: 0 }], { duration: 700, easing: 'ease-out' })
+        .finished.then(done, done);
+    }
+
+    function showBlocked(x, y) {
+      if (Number.isFinite(x)) showTapMark(x, y, true);
+      getUi().showBanner('stream-control', {
+        icon: '🔒',
+        text: 'Kaufen, Leihen, Abos & Konto gehen nur direkt am PC.',
+        tone: 'warn',
+        timeout: 3500,
+      });
+      return { ok: false, error: 'BLOCKED' };
+    }
+
+    function fireClick(target, x, y) {
+      const mouse = { bubbles: true, cancelable: true, composed: true, view: window, clientX: x, clientY: y, screenX: x, screenY: y, button: 0 };
+      const pointer = { ...mouse, pointerId: 1, pointerType: 'mouse', isPrimary: true };
+      target.dispatchEvent(new PointerEvent('pointerover', pointer));
+      target.dispatchEvent(new MouseEvent('mouseover', mouse));
+      target.dispatchEvent(new PointerEvent('pointerdown', { ...pointer, buttons: 1 }));
+      target.dispatchEvent(new MouseEvent('mousedown', { ...mouse, buttons: 1 }));
+      const field = closestAcrossShadow(target, 'input, textarea, [contenteditable]');
+      if (field && typeof field.focus === 'function') field.focus();
+      target.dispatchEvent(new PointerEvent('pointerup', pointer));
+      target.dispatchEvent(new MouseEvent('mouseup', mouse));
+      target.dispatchEvent(new MouseEvent('click', mouse));
+    }
+
+    function remoteTap(command) {
+      const x = command.x * window.innerWidth;
+      const y = command.y * window.innerHeight;
+      if (!remoteUrlAllowed(location.href)) return showBlocked(x, y);
+      const target = deepElementFromPoint(x, y);
+      if (!target) return { ok: false, error: 'NOTHING_THERE' };
+      const clickable = closestAcrossShadow(
+        target,
+        'a[href], button, [role="button"], [role="link"], [role="menuitem"], [role="tab"], input, label, summary',
+      );
+      const anchor = closestAcrossShadow(target, 'a[href]');
+      if (anchor && !remoteUrlAllowed(anchor.href)) return showBlocked(x, y);
+      const label = labelOf(clickable || target);
+      // Bei Links entscheidet das Ziel; bei Knöpfen (und kurzen Texten) die Beschriftung.
+      if ((!anchor || label.length <= 40) && label.length <= 120 && BLOCKED_LABEL.test(label)) return showBlocked(x, y);
+      showTapMark(x, y);
+      if (anchor && anchor.target === '_blank') {
+        // Neue Fenster blockiert der Browser ohne echten Klick – im selben Tab öffnen.
+        location.assign(anchor.href);
+        return { ok: true };
+      }
+      fireClick(target, x, y);
+      return { ok: true };
+    }
+
+    function scrollableAncestor(element, vertical) {
+      let node = element;
+      while (node && node !== document.body && node !== document.documentElement) {
+        if (node.nodeType === 1) {
+          const style = getComputedStyle(node);
+          const overflow = vertical ? style.overflowY : style.overflowX;
+          const room = vertical ? node.scrollHeight - node.clientHeight : node.scrollWidth - node.clientWidth;
+          if (/(auto|scroll|overlay)/.test(overflow) && room > 1) return node;
+        }
+        const root = node.getRootNode ? node.getRootNode() : null;
+        node = node.parentElement || (root && root.host) || null;
+      }
+      return null;
+    }
+
+    function remoteScroll(command) {
+      const x = command.x * window.innerWidth;
+      const y = command.y * window.innerHeight;
+      const left = command.dx * window.innerWidth;
+      const top = command.dy * window.innerHeight;
+      const target = deepElementFromPoint(x, y);
+      const vertical = Math.abs(top) >= Math.abs(left);
+      const container = target ? scrollableAncestor(target, vertical) : null;
+      if (target) {
+        // Manche Seiten reagieren nur aufs Mausrad (z. B. Karussells).
+        target.dispatchEvent(new WheelEvent('wheel', { bubbles: true, cancelable: true, composed: true, clientX: x, clientY: y, deltaX: left, deltaY: top, deltaMode: 0 }));
+      }
+      (container || window).scrollBy({ left, top, behavior: 'smooth' });
+      return { ok: true };
+    }
+
+    function findSearchField() {
+      for (const selector of SEARCH_FIELDS) {
+        for (const field of document.querySelectorAll(selector)) {
+          const rect = field.getBoundingClientRect();
+          if (rect.width > 0 && rect.height > 0 && isTextField(field)) return field;
+        }
+      }
+      return null;
+    }
+
+    function searchUrl(text) {
+      const query = encodeURIComponent(text);
+      if (PLATFORM === 'youtube') return `https://www.youtube.com/results?search_query=${query}`;
+      if (PLATFORM === 'netflix') return `https://www.netflix.com/search?q=${query}`;
+      if (PLATFORM === 'prime' && /primevideo\.com$/i.test(location.hostname)) return `${location.origin}/search?phrase=${query}`;
+      return null;
+    }
+
+    function remoteType(command) {
+      if (!remoteUrlAllowed(location.href)) return showBlocked();
+      const active = deepActiveElement();
+      const field = isTextField(active) ? active : findSearchField();
+      if (!field) {
+        const url = searchUrl(command.text);
+        if (!url) return { ok: false, error: 'NO_FIELD' };
+        location.assign(url);
+        return { ok: true, navigated: true };
+      }
+      field.focus();
+      if (command.replace) {
+        if (typeof field.select === 'function') field.select();
+        else document.execCommand('selectAll');
+      }
+      const inserted = document.execCommand('insertText', false, command.text);
+      if ('value' in field && (!inserted || !String(field.value).includes(command.text))) {
+        const proto = field.tagName === 'TEXTAREA' ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
+        Object.getOwnPropertyDescriptor(proto, 'value').set.call(field, command.replace ? command.text : field.value + command.text);
+        field.dispatchEvent(new Event('input', { bubbles: true, composed: true }));
+        field.dispatchEvent(new Event('change', { bubbles: true }));
+      }
+      return { ok: true };
+    }
+
+    function remoteKey(command) {
+      const target = deepActiveElement() || document.body;
+      const init = { key: command.key, code: command.key, bubbles: true, cancelable: true, composed: true };
+      const proceed = target.dispatchEvent(new KeyboardEvent('keydown', init));
+      if (command.key === 'Enter') target.dispatchEvent(new KeyboardEvent('keypress', init));
+      target.dispatchEvent(new KeyboardEvent('keyup', init));
+      if (!proceed) return { ok: true };
+      if (command.key === 'Enter' && target.form && typeof target.form.requestSubmit === 'function') {
+        try {
+          target.form.requestSubmit();
+        } catch {
+          /* Formular lässt sich nicht absenden */
+        }
+      }
+      if (command.key === 'Backspace' && isTextField(target)) document.execCommand('delete');
+      return { ok: true };
+    }
+
+    function remote(command) {
+      if (!command || typeof command.action !== 'string') return { ok: false, error: 'INVALID' };
+      let result;
+      switch (command.action) {
+        case 'tap':
+          result = remoteTap(command);
+          break;
+        case 'scroll':
+          result = remoteScroll(command);
+          break;
+        case 'type':
+          result = remoteType(command);
+          break;
+        case 'key':
+          result = remoteKey(command);
+          break;
+        case 'back':
+          history.back();
+          result = { ok: true };
+          break;
+        case 'open':
+          if (!REMOTE_HOMES[command.site]) return { ok: false, error: 'INVALID' };
+          location.assign(REMOTE_HOMES[command.site]);
+          result = { ok: true };
+          break;
+        default:
+          return { ok: false, error: 'INVALID' };
+      }
+      setTimeout(() => send(true), 400);
+      return result;
+    }
+
     function onRuntimeMessage(message, sender, sendResponse) {
       // Nur vom eigenen Service Worker (chrome.tabs.sendMessage), nie von Webseiten.
       if (destroyed || !message || sender.id !== chrome.runtime.id || sender.tab) return false;
+      if (message.type === 'wp-stream-remote') {
+        let result;
+        try {
+          result = remote(message.command);
+        } catch (error) {
+          result = { ok: false, error: String((error && error.message) || error) };
+        }
+        sendResponse(result);
+        return false;
+      }
       if (message.type === 'wp-stream-status') {
         setActive(message.active === true);
         sendResponse({ ok: true, hasVideo: Boolean(video) });

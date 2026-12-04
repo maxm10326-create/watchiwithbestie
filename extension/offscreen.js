@@ -46,7 +46,7 @@
     maxViewers: null,
     tabId: null,
     stream: null,
-    settings: { allowControl: true, quality: '1440', localAudio: true, hostName: 'PC', avatar: '', linkBase: null },
+    settings: { allowControl: true, allowRemote: true, quality: '1440', localAudio: true, hostName: 'PC', avatar: '', linkBase: null },
     links: { base: null, lanBases: [], isLocal: false, publicUrl: null },
     capture: { width: 0, height: 0, fps: 0 },
     /** @type {Map<string, any>} viewerId -> Peer-Eintrag */
@@ -661,14 +661,25 @@
         title: media ? media.title : '',
         blackScreen: state.blackScreen,
         controllable: mediaFresh() && media.hasVideo !== false,
+        // Fernbedienung (Film aussuchen) geht, sobald im Tab unser Content-Script läuft.
+        navigable: remoteAllowed() && mediaFresh(),
       },
       () => {},
     );
   }
 
+  function remoteAllowed() {
+    return state.settings.allowControl && state.settings.allowRemote !== false;
+  }
+
   function onControl(command) {
     if (!state.settings.allowControl) return;
     relayToTab({ type: 'wp-stream-control', command });
+  }
+
+  function onRemote(command) {
+    if (!remoteAllowed()) return;
+    relayToTab({ type: 'wp-stream-remote', command });
   }
 
   function onChat(message) {
@@ -803,6 +814,7 @@
       });
       socket.on('signal', onSignal);
       socket.on('control', onControl);
+      socket.on('remote', onRemote);
       socket.on('chat', onChat);
       socket.on('replaced', () => {
         stop('replaced').then(() => {
@@ -827,6 +839,7 @@
   function normalizeSettings(input = {}) {
     const next = { ...state.settings };
     if (typeof input.allowControl === 'boolean') next.allowControl = input.allowControl;
+    if (typeof input.allowRemote === 'boolean') next.allowRemote = input.allowRemote;
     if (HOST_QUALITIES.includes(String(input.quality))) next.quality = String(input.quality);
     if (typeof input.localAudio === 'boolean') next.localAudio = input.localAudio;
     if (typeof input.hostName === 'string' && input.hostName.trim()) next.hostName = input.hostName.trim().slice(0, 24);
@@ -946,6 +959,8 @@
     }
     if (previous.allowControl !== state.settings.allowControl) {
       await emitAck('host:settings', { allowControl: state.settings.allowControl });
+      sendMedia();
+    } else if (previous.allowRemote !== state.settings.allowRemote) {
       sendMedia();
     }
     publish();

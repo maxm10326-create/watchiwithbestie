@@ -58,6 +58,10 @@
     btnSettings: $('btn-settings'),
     btnFullscreen: $('btn-fullscreen'),
     btnFit: $('btn-fit'),
+    btnRemote: $('btn-remote'),
+    remoteBar: $('remote-bar'),
+    remoteType: $('remote-type'),
+    remoteText: $('remote-text'),
     barMid: $('bar-mid'),
     btnBack: $('btn-back'),
     btnPlay: $('btn-play'),
@@ -266,6 +270,10 @@
     // Chat-Zustand vor dem Vollbild (im Vollbild ist der Chat erst einmal weg).
     chatBeforeFullscreen: null,
     pinch: null,
+    // Fernbedienung (Film aussuchen)
+    remote: false,
+    chatBeforeRemote: null,
+    remoteTouch: null,
   };
 
   /* ================================================================== */
@@ -773,6 +781,143 @@
     if (paused) els.app.classList.remove('controls-hidden');
     else if (state.lastPaused !== false) scheduleControlsHide();
     state.lastPaused = paused;
+    applyRemoteState();
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* Fernbedienung: Tippen aufs Bild = Klick am PC (Film aussuchen)      */
+  /* ------------------------------------------------------------------ */
+
+  function canNavigate() {
+    return Boolean(state.allowControl && state.host.online && state.phase === 'live' && state.media && state.media.navigable);
+  }
+
+  function applyRemoteState() {
+    const available = canNavigate();
+    els.btnRemote.hidden = !available;
+    if (!available && state.remote) setRemote(false);
+  }
+
+  function setRemote(on) {
+    if (on === state.remote) return;
+    state.remote = on;
+    els.app.classList.toggle('is-remote', on);
+    els.remoteBar.hidden = !on;
+    els.remoteType.hidden = true;
+    if (on) {
+      state.chatBeforeRemote = isChatHidden();
+      setChatHidden(true, { persist: false });
+      toast('Tippen = Klick am PC · Wischen = Scrollen');
+      return;
+    }
+    state.remoteTouch = null;
+    els.remoteText.blur();
+    if (state.chatBeforeRemote !== null) setChatHidden(state.chatBeforeRemote, { persist: false });
+    state.chatBeforeRemote = null;
+    showControls();
+  }
+
+  function sendRemote(command) {
+    if (!canNavigate() || !state.socket) return;
+    state.socket.emit('remote', command, (response) => {
+      if (response && !response.ok && response.error !== 'RATE_LIMITED') toast(response.message || 'Geht gerade nicht.');
+    });
+  }
+
+  /** Wo im Bild (0…1) liegt dieser Punkt? Berücksichtigt schwarze Ränder bzw. „Bild füllen“. */
+  function videoPoint(clientX, clientY) {
+    const video = els.video;
+    const box = video.getBoundingClientRect();
+    const width = video.videoWidth || box.width;
+    const height = video.videoHeight || box.height;
+    if (!box.width || !box.height || !width || !height) return null;
+    const fill = getComputedStyle(video).objectFit === 'cover';
+    const scale = fill ? Math.max(box.width / width, box.height / height) : Math.min(box.width / width, box.height / height);
+    const shownWidth = width * scale;
+    const shownHeight = height * scale;
+    const left = box.left + (box.width - shownWidth) / 2;
+    const top = box.top + (box.height - shownHeight) / 2;
+    const x = (clientX - left) / shownWidth;
+    const y = (clientY - top) / shownHeight;
+    if (x < 0 || x > 1 || y < 0 || y > 1) return null;
+    return { x, y, shownWidth, shownHeight };
+  }
+
+  function showTapMark(clientX, clientY) {
+    const rect = els.stage.getBoundingClientRect();
+    const mark = document.createElement('span');
+    mark.className = 'tap-mark';
+    mark.style.left = `${clientX - rect.left}px`;
+    mark.style.top = `${clientY - rect.top}px`;
+    els.stage.append(mark);
+    setTimeout(() => mark.remove(), 700);
+  }
+
+  function onRemotePointerDown(event) {
+    if (!state.remote || event.target.closest('.remote-bar')) return;
+    if (!event.isPrimary) {
+      state.remoteTouch = null;
+      return;
+    }
+    state.remoteTouch = { x: event.clientX, y: event.clientY, at: performance.now(), id: event.pointerId };
+  }
+
+  function onRemotePointerUp(event) {
+    const touch = state.remoteTouch;
+    state.remoteTouch = null;
+    if (!state.remote || !touch || touch.id !== event.pointerId) return;
+    if (els.video.muted && state.remoteStream) unmute();
+    const moveX = event.clientX - touch.x;
+    const moveY = event.clientY - touch.y;
+    const start = videoPoint(touch.x, touch.y);
+    if (Math.hypot(moveX, moveY) < 12) {
+      if (!start) return;
+      showTapMark(event.clientX, event.clientY);
+      sendRemote({ action: 'tap', x: start.x, y: start.y });
+      return;
+    }
+    // Wischen: Finger nach oben = Seite nach unten (wie am Handy gewohnt), etwas verstärkt.
+    const anchor = start || videoPoint(event.clientX, event.clientY) || { x: 0.5, y: 0.5, shownWidth: 1, shownHeight: 1 };
+    const clamp = (value) => Math.max(-3, Math.min(3, value));
+    let dx = clamp((-moveX / anchor.shownWidth) * 1.5);
+    let dy = clamp((-moveY / anchor.shownHeight) * 1.5);
+    if (Math.abs(dx) < 0.01) dx = 0;
+    if (Math.abs(dy) < 0.01) dy = 0;
+    if (dx || dy) sendRemote({ action: 'scroll', x: anchor.x, y: anchor.y, dx, dy });
+  }
+
+  function onRemoteBarClick(event) {
+    const button = event.target.closest('button');
+    if (!button) return;
+    if (button.dataset.site) {
+      sendRemote({ action: 'open', site: button.dataset.site });
+      return;
+    }
+    switch (button.dataset.remote) {
+      case 'back':
+        sendRemote({ action: 'back' });
+        break;
+      case 'keyboard':
+        els.remoteType.hidden = !els.remoteType.hidden;
+        if (!els.remoteType.hidden) els.remoteText.focus();
+        break;
+      case 'done':
+        setRemote(false);
+        break;
+      default:
+        break;
+    }
+  }
+
+  function onRemoteTypeSubmit(event) {
+    event.preventDefault();
+    const text = els.remoteText.value.trim();
+    if (!text) return;
+    sendRemote({ action: 'type', text, replace: true });
+    setTimeout(() => sendRemote({ action: 'key', key: 'Enter' }), 150);
+    els.remoteText.value = '';
+    els.remoteText.blur();
+    els.remoteType.hidden = true;
   }
 
   function renderProgress(force = false) {
@@ -899,7 +1044,8 @@
   }
 
   function onStageClick(event) {
-    if (event.target.closest('button, input, a')) return;
+    // Fernbedienung: Tippen geht an den PC (siehe onRemotePointerUp), nicht an die Steuerleiste.
+    if (state.remote || event.target.closest('button, input, a')) return;
     if (els.video.muted && state.remoteStream) {
       unmute();
       return;
@@ -1039,7 +1185,7 @@
 
   /** Zwei Finger auseinander = Bild füllen, zusammen = ganzes Bild (nur Querformat). */
   function onStageTouchStart(event) {
-    if (event.touches.length !== 2) return;
+    if (state.remote || event.touches.length !== 2) return;
     const distance = touchDistance(event.touches);
     state.pinch = { start: distance, last: distance };
   }
@@ -1440,6 +1586,14 @@
       state.pinch = null;
     });
     els.video.addEventListener('webkitendfullscreen', onVideoFullscreenEnd);
+    els.btnRemote.addEventListener('click', () => setRemote(!state.remote));
+    els.stage.addEventListener('pointerdown', onRemotePointerDown);
+    els.stage.addEventListener('pointerup', onRemotePointerUp);
+    els.stage.addEventListener('pointercancel', () => {
+      state.remoteTouch = null;
+    });
+    els.remoteBar.addEventListener('click', onRemoteBarClick);
+    els.remoteType.addEventListener('submit', onRemoteTypeSubmit);
     els.btnSettings.addEventListener('click', openSettings);
     els.btnInvite.addEventListener('click', openInvite);
     els.statusAction.addEventListener('click', () => location.reload());

@@ -1200,6 +1200,118 @@ button {
 }
 
 /* ------------------------------------------------------------------ */
+/* Fernbedienung: Film am Handy aussuchen                              */
+/* ------------------------------------------------------------------ */
+
+.app.is-remote .controls,
+.app.is-remote .chat-toggle,
+.app.is-remote .seek-flash {
+  display: none;
+}
+
+.app.is-remote .stage {
+  touch-action: none;
+}
+
+.remote-bar {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 18px max(10px, env(safe-area-inset-right)) calc(10px + env(safe-area-inset-bottom)) max(10px, env(safe-area-inset-left));
+  background: linear-gradient(to bottom, transparent, rgba(0, 0, 0, 0.7));
+  z-index: 4;
+}
+
+.remote-row {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.remote-row::-webkit-scrollbar {
+  display: none;
+}
+
+.pill {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 40px;
+  height: 38px;
+  padding: 0 14px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.16);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  color: #fff;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.pill:active {
+  background: rgba(255, 255, 255, 0.3);
+}
+
+.pill-done {
+  background: var(--accent);
+  color: #111;
+}
+
+.remote-type {
+  display: flex;
+  gap: 8px;
+}
+
+.remote-type input {
+  flex: 1;
+  min-width: 0;
+  height: 40px;
+  padding: 0 14px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: rgba(14, 14, 17, 0.85);
+  font-size: 16px;
+  outline: none;
+}
+
+.remote-type .btn {
+  height: 40px;
+  padding: 0 18px;
+}
+
+.tap-mark {
+  position: absolute;
+  width: 40px;
+  height: 40px;
+  margin: -20px 0 0 -20px;
+  border: 3px solid #fff;
+  border-radius: 50%;
+  box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.35);
+  pointer-events: none;
+  z-index: 3;
+  animation: tap-mark 0.6s ease-out forwards;
+}
+
+@keyframes tap-mark {
+  from {
+    transform: scale(0.5);
+    opacity: 1;
+  }
+  to {
+    transform: scale(1.4);
+    opacity: 0;
+  }
+}
+
+/* ------------------------------------------------------------------ */
 /* Komplettes Vollbild: nur noch das Video, alles andere schwebt drüber */
 /* ------------------------------------------------------------------ */
 

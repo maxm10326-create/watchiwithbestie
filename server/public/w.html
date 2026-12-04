@@ -27,7 +27,10 @@
     <symbol id="i-shrink" viewBox="0 0 24 24"><path d="M9 4v3a2 2 0 0 1-2 2H4M20 9h-3a2 2 0 0 1-2-2V4M15 20v-3a2 2 0 0 1 2-2h3M4 15h3a2 2 0 0 1 2 2v3"/></symbol>
     <symbol id="i-fill" viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="12" rx="2.5"/><path d="M10 12H6M14 12h4M7.8 10.2 6 12l1.8 1.8M16.2 10.2 18 12l-1.8 1.8"/></symbol>
     <symbol id="i-fit" viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="12" rx="2.5"/><path d="M6 12h4M18 12h-4M8.2 10.2 10 12l-1.8 1.8M15.8 10.2 14 12l1.8 1.8"/></symbol>
-    <symbol id="i-sliders"viewBox="0 0 24 24"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></symbol>
+    <symbol id="i-hand" viewBox="0 0 24 24"><path d="M9 11.5V5.2a1.6 1.6 0 0 1 3.2 0v5.3M12.2 10V8.6a1.6 1.6 0 0 1 3.2 0V11M15.4 10.4a1.6 1.6 0 0 1 3.2 0v3.4a6.7 6.7 0 0 1-6.7 6.7h-.6a6 6 0 0 1-4.9-2.6l-2.6-3.8a1.6 1.6 0 0 1 2.6-1.9L9 14"/></symbol>
+    <symbol id="i-arrow-left" viewBox="0 0 24 24"><path d="M14.5 5.5 8 12l6.5 6.5"/></symbol>
+    <symbol id="i-keyboard" viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="12" rx="2.5"/><path d="M7 10h.01M10.3 10h.01M13.7 10h.01M17 10h.01M8 14h8"/></symbol>
+    <symbol id="i-sliders" viewBox="0 0 24 24"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></symbol>
     <symbol id="i-invite" viewBox="0 0 24 24"><circle cx="10" cy="8" r="3.5"/><path d="M3.5 20a6.5 6.5 0 0 1 13 0M19 8v6M16 11h6"/></symbol>
     <symbol id="i-close" viewBox="0 0 24 24"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/></symbol>
     <symbol id="i-mute" viewBox="0 0 24 24"><path d="M4 9.5v5h3.5l4.5 4v-13l-4.5 4z"/><path d="M16 9.5l5 5M21 9.5l-5 5"/></symbol>
@@ -92,7 +95,8 @@
             <div class="live" id="live"><span class="live-dot"></span><span id="live-text">Live</span></div>
             <div class="title" id="title"></div>
             <div class="faces" id="faces"></div>
-            <button class="icon-btn" id="btn-invite" type="button" aria-label="Einladen"><svg class="i"><use href="#i-invite"/></svg></button>
+            <button class="icon-btn" id="btn-remote" type="button" aria-label="Film aussuchen" hidden><svg class="i"><use href="#i-hand"/></svg></button>
+            <button class="icon-btn" id="btn-invite"type="button" aria-label="Einladen"><svg class="i"><use href="#i-invite"/></svg></button>
             <button class="icon-btn" id="btn-settings" type="button" aria-label="Einstellungen"><svg class="i"><use href="#i-sliders"/></svg></button>
             <button class="icon-btn fit-btn" id="btn-fit" type="button" aria-label="Bild füllen"><svg class="i"><use href="#i-fill"/></svg></button>
             <button class="icon-btn" id="btn-fullscreen"type="button" aria-label="Vollbild"><svg class="i"><use href="#i-expand"/></svg></button>
@@ -112,7 +116,24 @@
           </div>
         </div>
 
-        <button class="chat-toggle" id="chat-toggle" type="button" aria-label="Chat ein-/ausblenden">
+        <!-- Fernbedienung: Tippen aufs Bild = Klick am PC, Wischen = Scrollen -->
+        <div class="remote-bar" id="remote-bar" hidden>
+          <form class="remote-type" id="remote-type" autocomplete="off" hidden>
+            <input id="remote-text" type="search" maxlength="120" placeholder="Suchen oder tippen …" enterkeyhint="search" spellcheck="false">
+            <button class="btn btn-primary" type="submit">Los</button>
+          </form>
+          <div class="remote-row" id="remote-row">
+            <button class="pill" type="button" data-remote="back" aria-label="Zurück"><svg class="i"><use href="#i-arrow-left"/></svg></button>
+            <button class="pill" type="button" data-site="prime">Prime</button>
+            <button class="pill" type="button" data-site="youtube">YouTube</button>
+            <button class="pill" type="button" data-site="hbomax">HBO Max</button>
+            <button class="pill" type="button" data-site="netflix">Netflix</button>
+            <button class="pill" type="button" data-remote="keyboard" aria-label="Suchen oder tippen"><svg class="i"><use href="#i-keyboard"/></svg></button>
+            <button class="pill pill-done" type="button" data-remote="done">Fertig</button>
+          </div>
+        </div>
+
+        <button class="chat-toggle" id="chat-toggle"type="button" aria-label="Chat ein-/ausblenden">
           <svg class="i"><use href="#i-chat"/></svg>
           <span class="badge" id="chat-badge" hidden>0</span>
         </button>

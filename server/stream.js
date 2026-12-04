@@ -21,6 +21,11 @@ import { nanoid } from 'nanoid';
 
 export const STREAM_QUALITIES = Object.freeze(['auto', '1440', '1080', '720', '480']);
 const CONTROL_ACTIONS = new Set(['play', 'pause', 'seek', 'seekBy']);
+// Fernbedienung: Handy tippt/wischt/schreibt auf der Seite am PC (Film aussuchen).
+const REMOTE_ACTIONS = new Set(['tap', 'scroll', 'type', 'key', 'back', 'open']);
+const REMOTE_KEYS = new Set(['Enter', 'Backspace', 'Escape']);
+const REMOTE_SITES = new Set(['prime', 'youtube', 'hbomax', 'netflix']);
+const MAX_REMOTE_TEXT = 120;
 const MAX_CHAT_LENGTH = 300;
 const CHAT_HISTORY_LIMIT = 60;
 const MAX_SDP_LENGTH = 100 * 1024;
@@ -58,6 +63,7 @@ const RATE_LIMITS = {
   'viewer:quality': { capacity: 6, refillPerSecond: 0.5 },
   'viewer:restart': { capacity: 4, refillPerSecond: 0.2 },
   control: { capacity: 8, refillPerSecond: 2 },
+  remote: { capacity: 30, refillPerSecond: 10 },
   signal: { capacity: 300, refillPerSecond: 80 },
   chat: { capacity: 8, refillPerSecond: 1.5 },
 };
@@ -188,6 +194,49 @@ function finiteInRange(value, min, max) {
 
 function roundTime(value) {
   return Math.round(value * 1000) / 1000;
+}
+
+const roundPoint = (value) => Math.round(value * 10000) / 10000;
+
+/**
+ * Fernbedienungs-Befehl prüfen. Positionen sind relativ zum Bild (0…1),
+ * Text wird gekürzt und von Steuerzeichen befreit. Alles andere wird verworfen.
+ */
+export function sanitizeRemote(payload) {
+  const action = payload && payload.action;
+  if (!REMOTE_ACTIONS.has(action)) return null;
+  const command = { action };
+  if (action === 'tap' || action === 'scroll') {
+    const x = finiteInRange(payload.x, 0, 1);
+    const y = finiteInRange(payload.y, 0, 1);
+    if (x === null || y === null) return null;
+    command.x = roundPoint(x);
+    command.y = roundPoint(y);
+  }
+  if (action === 'scroll') {
+    const dx = finiteInRange(payload.dx === undefined ? 0 : payload.dx, -3, 3);
+    const dy = finiteInRange(payload.dy === undefined ? 0 : payload.dy, -3, 3);
+    if (dx === null || dy === null || (dx === 0 && dy === 0)) return null;
+    command.dx = roundPoint(dx);
+    command.dy = roundPoint(dy);
+  }
+  if (action === 'type') {
+    if (typeof payload.text !== 'string') return null;
+    // eslint-disable-next-line no-control-regex
+    const text = payload.text.normalize('NFC').replace(/[\u0000-\u001f\u007f]/g, '').slice(0, MAX_REMOTE_TEXT);
+    if (!text.trim()) return null;
+    command.text = text;
+    command.replace = payload.replace === true;
+  }
+  if (action === 'key') {
+    if (!REMOTE_KEYS.has(payload.key)) return null;
+    command.key = payload.key;
+  }
+  if (action === 'open') {
+    if (!REMOTE_SITES.has(payload.site)) return null;
+    command.site = payload.site;
+  }
+  return command;
 }
 
 function sanitizeDescription(value) {
@@ -454,6 +503,7 @@ export function attachStreamNamespace(io, context) {
       buffering: payload.buffering === true,
       blackScreen: payload.blackScreen === true,
       controllable: payload.controllable === true,
+      navigable: payload.navigable === true,
       title: sanitizeText(payload.title, 120),
       serverTime: Date.now(),
     };
@@ -821,6 +871,31 @@ export function attachStreamNamespace(io, context) {
       }
       emitToHost(stream, 'control', command);
       nsp.to(allRoom(stream)).emit('control-notice', { ...command, ts: Date.now() });
+      ack({ ok: true });
+    });
+
+    on('remote', (payload, ack) => {
+      const context = viewerContext(socket);
+      if (!context) {
+        ack({ ok: false, error: 'NOT_IN_STREAM' });
+        return;
+      }
+      const { stream, viewer } = context;
+      if (!stream.allowControl) {
+        ack({ ok: false, error: 'CONTROL_DISABLED', message: 'Der Host hat die Steuerung gesperrt.' });
+        return;
+      }
+      if (!stream.hostOnline) {
+        ack({ ok: false, error: 'HOST_OFFLINE', message: 'Der PC ist gerade nicht verbunden.' });
+        return;
+      }
+      const command = sanitizeRemote(payload);
+      if (!command) {
+        ack({ ok: false, error: 'INVALID_ACTION' });
+        return;
+      }
+      command.from = { id: viewer.id, name: viewer.name, avatar: viewer.avatar };
+      emitToHost(stream, 'remote', command);
       ack({ ok: true });
     });
 
