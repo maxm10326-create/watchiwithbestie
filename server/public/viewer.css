@@ -362,6 +362,8 @@ button {
   background: #000;
   user-select: none;
   -webkit-user-select: none;
+  /* Zwei-Finger-Zoom gehört dem Video (Bild füllen), nicht der Seite. */
+  touch-action: pan-x pan-y;
 }
 
 .stage video {
@@ -371,6 +373,11 @@ button {
   height: 100%;
   object-fit: contain;
   background: #000;
+}
+
+/* „Bild füllen“ gibt es nur im Querformat – im Hochformat würde fast alles abgeschnitten. */
+.fit-btn {
+  display: none !important;
 }
 
 .chat {
@@ -1179,6 +1186,51 @@ button {
     border-radius: 26px;
     border-bottom: 1px solid var(--line);
     max-height: 90dvh;
+  }
+}
+
+@media (orientation: landscape) {
+  .fit-btn {
+    display: grid !important;
+  }
+
+  .app.fit-fill .stage video {
+    object-fit: cover;
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* Komplettes Vollbild: nur noch das Video, alles andere schwebt drüber */
+/* ------------------------------------------------------------------ */
+
+.app.is-fs {
+  height: 100%;
+  background: #000;
+}
+
+.app.is-fs.controls-hidden .chat-toggle {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.app.is-fs.controls-hidden .stage {
+  cursor: none;
+}
+
+@media (orientation: portrait) {
+  .app.is-fs .chat {
+    position: absolute;
+    left: max(10px, env(safe-area-inset-left));
+    right: max(10px, env(safe-area-inset-right));
+    bottom: calc(60px + env(safe-area-inset-bottom));
+    height: min(40dvh, 320px);
+    border: 1px solid var(--line);
+    border-radius: var(--r-lg);
+    background: rgba(14, 14, 17, 0.8);
+    backdrop-filter: blur(18px);
+    -webkit-backdrop-filter: blur(18px);
+    padding-bottom: 0;
+    z-index: 3;
   }
 }
 

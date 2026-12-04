@@ -493,6 +493,53 @@ try {
     await shot(reader, 'stream-phone-landscape.png');
   });
 
+  await step('Komplettes Vollbild: nur noch Video, Chat weg, Bild füllen per Knopf', async () => {
+    const page = viewers.quer.page;
+    const reveal = async () => {
+      if (!(await page.locator('#app.controls-hidden').count())) return;
+      const box = await page.locator('#stage').boundingBox();
+      await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height * 0.25);
+      await page.locator('#app:not(.controls-hidden)').waitFor({ timeout: 3000 });
+    };
+    if (await viewers.hoch.page.locator('#btn-fit').isVisible()) throw new Error('Bild füllen darf im Hochformat nicht erscheinen');
+    if (await page.locator('#app.chat-hidden').count()) throw new Error('Chat sollte vor dem Vollbild sichtbar sein');
+
+    await reveal();
+    await page.locator('#btn-fullscreen').tap();
+    await page.locator('#app.is-fs.chat-hidden').waitFor({ timeout: 5000 });
+    const layout = await page.evaluate(() => {
+      const rect = document.getElementById('video').getBoundingClientRect();
+      return {
+        element: document.fullscreenElement && document.fullscreenElement.id,
+        videoW: Math.round(rect.width),
+        videoH: Math.round(rect.height),
+        screenW: window.innerWidth,
+        screenH: window.innerHeight,
+      };
+    });
+    if (layout.element !== 'app') throw new Error(`Seite ist nicht im Vollbild: ${JSON.stringify(layout)}`);
+    if (Math.abs(layout.videoW - layout.screenW) > 1 || Math.abs(layout.videoH - layout.screenH) > 1) {
+      throw new Error(`Video füllt den Bildschirm nicht: ${JSON.stringify(layout)}`);
+    }
+    await shot(page, 'stream-phone-fullscreen.png');
+
+    await reveal();
+    await page.locator('#btn-fit').tap();
+    await page.locator('#app.fit-fill').waitFor({ timeout: 3000 });
+    const fit = await page.evaluate(() => getComputedStyle(document.getElementById('video')).objectFit);
+    if (fit !== 'cover') throw new Error(`Bild füllen wirkt nicht (object-fit: ${fit})`);
+    await sleep(300);
+    await shot(page, 'stream-phone-fullscreen-fill.png');
+    await reveal();
+    await page.locator('#btn-fit').tap();
+    await page.locator('#app:not(.fit-fill)').waitFor({ timeout: 3000 });
+
+    await reveal();
+    await page.locator('#btn-fullscreen').tap();
+    await page.locator('#app:not(.is-fs):not(.chat-hidden)').waitFor({ timeout: 5000 });
+    notes.push(`Vollbild: Video ${layout.videoW}×${layout.videoH} = ganzer Bildschirm, Chat danach wieder da`);
+  });
+
   await step('Host sperrt die Steuerung → Handys können nichts mehr auslösen', async () => {
     await host.evaluate(() => window.__wpStreamHost.updateSettings({ allowControl: false }));
     const page = viewers.hoch.page;

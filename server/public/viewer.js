@@ -57,6 +57,7 @@
     btnInvite: $('btn-invite'),
     btnSettings: $('btn-settings'),
     btnFullscreen: $('btn-fullscreen'),
+    btnFit: $('btn-fit'),
     barMid: $('bar-mid'),
     btnBack: $('btn-back'),
     btnPlay: $('btn-play'),
@@ -213,6 +214,7 @@
       avatar: /^[A-Za-z0-9_-]{1,32}$/.test(stored.avatar || '') ? stored.avatar : randomSeed(),
       quality: QUALITIES.includes(stored.quality) ? stored.quality : 'auto',
       chatHidden: stored.chatHidden === true,
+      fit: stored.fit === 'fill' ? 'fill' : 'fit',
     };
   }
 
@@ -261,6 +263,9 @@
     toastTimer: null,
     wakeLock: null,
     connectFailures: 0,
+    // Chat-Zustand vor dem Vollbild (im Vollbild ist der Chat erst einmal weg).
+    chatBeforeFullscreen: null,
+    pinch: null,
   };
 
   /* ================================================================== */
@@ -317,6 +322,7 @@
     els.join.hidden = true;
     els.watch.hidden = false;
     setChatHidden(state.profile.chatHidden, { persist: false });
+    setFit(state.profile.fit, { persist: false, announce: false });
     renderAvatar(els.meAvatar, state.profile.avatar, state.profile.name);
     setPhase('connecting');
     showControls();
@@ -929,6 +935,12 @@
     return Boolean(document.fullscreenElement || document.webkitFullscreenElement);
   }
 
+  /**
+   * Komplettes Vollbild:
+   * - Android/iPad/PC: die ganze Seite geht ins Vollbild (Leisten des Browsers weg),
+   *   Chat wird ausgeblendet, das Handy dreht ins Querformat.
+   * - iPhone: Safari erlaubt dort nur dem <video> echtes Vollbild – das nutzen wir.
+   */
   function toggleFullscreen() {
     if (isFullscreen()) {
       const exit = document.exitFullscreen || document.webkitExitFullscreen;
@@ -937,14 +949,13 @@
     }
     const target = els.app;
     const request = target.requestFullscreen || target.webkitRequestFullscreen;
-    if (request) {
-      Promise.resolve(request.call(target, { navigationUI: 'hide' }))
-        .then(() => {
-          if (screen.orientation && typeof screen.orientation.lock === 'function') {
-            screen.orientation.lock('landscape').catch(() => {});
-          }
-        })
-        .catch(() => videoFullscreen());
+    const allowed = document.fullscreenEnabled || document.webkitFullscreenEnabled;
+    if (request && allowed) {
+      try {
+        Promise.resolve(request.call(target, { navigationUI: 'hide' })).catch(() => videoFullscreen());
+      } catch {
+        videoFullscreen();
+      }
       return;
     }
     videoFullscreen();
@@ -952,19 +963,99 @@
 
   /** iPhone: nur das <video> selbst kann in den Vollbildmodus. */
   function videoFullscreen() {
-    if (typeof els.video.webkitEnterFullscreen === 'function') els.video.webkitEnterFullscreen();
+    const video = els.video;
+    if (typeof video.webkitEnterFullscreen !== 'function') {
+      toast('Vollbild geht in diesem Browser nicht – dreh das Handy quer');
+      return;
+    }
+    try {
+      video.webkitEnterFullscreen();
+    } catch {
+      toast('Vollbild geht, sobald das Bild da ist');
+    }
+  }
+
+  /** Querformat-Film → Handy dreht sich mit (Android; nur im Vollbild erlaubt). */
+  function lockLandscape() {
+    const { videoWidth, videoHeight } = els.video;
+    if (videoWidth && videoHeight && videoWidth < videoHeight) return;
+    if (screen.orientation && typeof screen.orientation.lock === 'function') {
+      screen.orientation.lock('landscape').catch(() => {});
+    }
+  }
+
+  function unlockOrientation() {
+    if (!screen.orientation || typeof screen.orientation.unlock !== 'function') return;
+    try {
+      screen.orientation.unlock();
+    } catch {
+      /* nicht gesperrt */
+    }
   }
 
   function onFullscreenChange() {
     const active = isFullscreen();
+    if (active === els.app.classList.contains('is-fs')) return;
+    els.app.classList.toggle('is-fs', active);
     useIcon(els.btnFullscreen, active ? 'i-shrink' : 'i-expand');
-    if (!active && screen.orientation && typeof screen.orientation.unlock === 'function') {
-      try {
-        screen.orientation.unlock();
-      } catch {
-        /* nicht gesperrt */
-      }
+    els.btnFullscreen.setAttribute('aria-label', active ? 'Vollbild beenden' : 'Vollbild');
+    if (active) {
+      state.chatBeforeFullscreen = isChatHidden();
+      setChatHidden(true, { persist: false });
+      lockLandscape();
+      showControls();
+      return;
     }
+    if (state.chatBeforeFullscreen !== null) setChatHidden(state.chatBeforeFullscreen);
+    state.chatBeforeFullscreen = null;
+    unlockOrientation();
+  }
+
+  /** iPhone: Beim Verlassen des Video-Vollbilds hält iOS das Video an – weiterlaufen lassen. */
+  function onVideoFullscreenEnd() {
+    if (els.video.srcObject && els.video.paused) startPlayback();
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* Bild füllen (Querformat): ganzes Bild ↔ randlos, wie in Film-Apps   */
+  /* ------------------------------------------------------------------ */
+
+  function setFit(fit, { persist = true, announce = true } = {}) {
+    const fill = fit === 'fill';
+    const changed = fill !== els.app.classList.contains('fit-fill');
+    els.app.classList.toggle('fit-fill', fill);
+    useIcon(els.btnFit, fill ? 'i-fit' : 'i-fill');
+    els.btnFit.setAttribute('aria-label', fill ? 'Ganzes Bild zeigen' : 'Bild füllen');
+    if (announce && changed) toast(fill ? 'Bild füllt den Bildschirm' : 'Ganzes Bild');
+    if (persist) {
+      state.profile.fit = fill ? 'fill' : 'fit';
+      saveProfile();
+    }
+  }
+
+  function touchDistance(touches) {
+    return Math.hypot(touches[0].clientX - touches[1].clientX, touches[0].clientY - touches[1].clientY);
+  }
+
+  /** Zwei Finger auseinander = Bild füllen, zusammen = ganzes Bild (nur Querformat). */
+  function onStageTouchStart(event) {
+    if (event.touches.length !== 2) return;
+    const distance = touchDistance(event.touches);
+    state.pinch = { start: distance, last: distance };
+  }
+
+  function onStageTouchMove(event) {
+    if (!state.pinch || event.touches.length !== 2) return;
+    state.pinch.last = touchDistance(event.touches);
+  }
+
+  function onStageTouchEnd(event) {
+    if (!state.pinch || event.touches.length > 1) return;
+    const ratio = state.pinch.last / Math.max(1, state.pinch.start);
+    state.pinch = null;
+    if (!window.matchMedia('(orientation: landscape)').matches) return;
+    if (ratio > 1.15) setFit('fill');
+    else if (ratio < 0.87) setFit('fit');
   }
 
   async function requestWakeLock() {
@@ -1341,6 +1432,14 @@
     els.btnBack.addEventListener('click', () => seekBy(-10, 'left'));
     els.btnFwd.addEventListener('click', () => seekBy(10, 'right'));
     els.btnFullscreen.addEventListener('click', toggleFullscreen);
+    els.btnFit.addEventListener('click', () => setFit(els.app.classList.contains('fit-fill') ? 'fit' : 'fill'));
+    els.stage.addEventListener('touchstart', onStageTouchStart, { passive: true });
+    els.stage.addEventListener('touchmove', onStageTouchMove, { passive: true });
+    els.stage.addEventListener('touchend', onStageTouchEnd, { passive: true });
+    els.stage.addEventListener('touchcancel', () => {
+      state.pinch = null;
+    });
+    els.video.addEventListener('webkitendfullscreen', onVideoFullscreenEnd);
     els.btnSettings.addEventListener('click', openSettings);
     els.btnInvite.addEventListener('click', openInvite);
     els.statusAction.addEventListener('click', () => location.reload());
