@@ -1,0 +1,19 @@
+{
+  "name": "watch-party-e2e",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "End-to-End-Tests: Watch-Party (zwei Browser mit Extension) und Handy-Stream (PC-Host + zwei Handys)",
+  "scripts": {
+    "test": "node run.mjs && node stream.mjs",
+    "party": "node run.mjs",
+    "stream": "node stream.mjs"
+  },
+  "engines": {
+    "node": "^24 || ^22"
+  },
+  "license": "MIT",
+  "devDependencies": {
+    "playwright-core": "^1.65.2"
+  }
+}

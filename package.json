@@ -1,0 +1,18 @@
+{
+  "name": "watch-party",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Watch-Party Chrome Extension (MV3) + Echtzeit-Backend für synchrones Netflix & Prime Video",
+  "scripts": {
+    "install:server": "npm --prefix server install",
+    "start": "npm --prefix server start",
+    "dev": "npm --prefix server run dev",
+    "test": "npm --prefix server test && node tools/check-extension.mjs",
+    "check:extension": "node tools/check-extension.mjs",
+    "build:extension": "node tools/copy-socket-client.mjs && node tools/generate-icons.mjs"
+  },
+  "engines": {
+    "node": "^24 || ^22"
+  },
+  "license": "MIT"
+}

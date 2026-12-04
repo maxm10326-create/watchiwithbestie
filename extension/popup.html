@@ -1,0 +1,188 @@
+<!doctype html>
+<html lang="de">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Watch Party</title>
+    <link rel="stylesheet" href="popup.css" />
+  </head>
+  <body>
+    <svg class="sprite" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+      <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8.5" y="8.5" width="11.5" height="11.5" rx="2.5" /><path d="M15.5 8.5V6.5A2.5 2.5 0 0 0 13 4H6.5A2.5 2.5 0 0 0 4 6.5V13a2.5 2.5 0 0 0 2.5 2.5h2" /></symbol>
+      <symbol id="i-close" viewBox="0 0 24 24"><path d="M7 7l10 10M17 7L7 17" /></symbol>
+      <symbol id="i-phone" viewBox="0 0 24 24"><rect x="7" y="3" width="10" height="18" rx="2.5" /><path d="M11 17.5h2" /></symbol>
+      <symbol id="i-users" viewBox="0 0 24 24"><circle cx="9" cy="8.5" r="3.2" /><path d="M3.5 19a5.5 5.5 0 0 1 11 0M15.5 5.6a3.2 3.2 0 0 1 0 5.8M17.5 13.6A5.5 5.5 0 0 1 20.5 19" /></symbol>
+      <symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3" /><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z" /></symbol>
+    </svg>
+
+    <main class="app">
+      <header class="top">
+        <span class="avatar avatar-md" id="meAvatar"></span>
+        <div class="top-text">
+          <h1>Watch Party</h1>
+          <p class="sub" id="topSub">Gemeinsam schauen</p>
+        </div>
+        <span class="conn" id="conn" data-state="disconnected" title="Nicht verbunden"></span>
+      </header>
+
+      <nav class="tabs" role="tablist" aria-label="Modus">
+        <button class="tab is-active" id="tabParty" type="button" role="tab" data-pane="party" aria-selected="true">
+          <svg class="i"><use href="#i-users" /></svg>Party
+        </button>
+        <button class="tab" id="tabStream" type="button" role="tab" data-pane="stream" aria-selected="false">
+          <svg class="i"><use href="#i-phone" /></svg>Handy-Stream<span class="tab-live" id="streamLiveDot" hidden></span>
+        </button>
+      </nav>
+
+      <!-- Party ------------------------------------------------------------>
+      <section class="pane stack" id="pane-party" role="tabpanel">
+        <div class="notice" id="tabNotice" hidden></div>
+
+        <label class="field">
+          <span>Dein Name</span>
+          <input id="nickname" maxlength="24" placeholder="z. B. Max" autocomplete="nickname" spellcheck="false" />
+        </label>
+
+        <section id="lobby" class="stack">
+          <button id="createBtn" class="btn primary block" type="button">
+            <span class="spinner" aria-hidden="true"></span>
+            <span class="btn-label">Neue Party erstellen</span>
+          </button>
+
+          <div class="divider"><span>oder beitreten</span></div>
+
+          <form class="join-row" id="joinForm" autocomplete="off">
+            <input id="roomCode" class="code-input" maxlength="6" placeholder="CODE" spellcheck="false" aria-label="Raum-Code" inputmode="latin" />
+            <button id="joinBtn" class="btn secondary" type="submit">
+              <span class="spinner" aria-hidden="true"></span>
+              <span class="btn-label">Beitreten</span>
+            </button>
+          </form>
+        </section>
+
+        <section id="room" class="stack" hidden>
+          <div class="room-card">
+            <div class="room-label">Raum-Code <span id="hostBadge" class="pill" hidden>Host</span></div>
+            <div class="room-code-row">
+              <span id="roomCodeDisplay" class="room-code">------</span>
+              <button id="copyBtn" class="btn icon" type="button" title="Code kopieren" aria-label="Code kopieren">
+                <svg class="i"><use href="#i-copy" /></svg>
+              </button>
+            </div>
+            <button id="copyInviteBtn" class="link-btn" type="button">Einladungstext kopieren</button>
+          </div>
+
+          <div>
+            <div class="section-title">Dabei</div>
+            <ul id="userList" class="users"></ul>
+          </div>
+
+          <div id="tabActions" class="tab-actions"></div>
+
+          <button id="leaveBtn" class="btn danger block" type="button">Party verlassen</button>
+        </section>
+      </section>
+
+      <!-- Handy-Stream ---------------------------------------------------->
+      <section class="pane stack" id="pane-stream" role="tabpanel" hidden>
+        <div class="intro" id="streamIntro">
+          <p class="intro-title">Diesen Tab live aufs Handy</p>
+          <p class="intro-text">
+            Handys öffnen einen Link oder scannen den QR-Code – ohne App und anonym. Abgespielt wird nur hier am PC,
+            die Handys schauen zu und steuern mit.
+          </p>
+        </div>
+
+        <div class="saved-link stack" id="streamSaved" hidden>
+          <div class="section-title">Dein fester Link</div>
+          <div class="link-row">
+            <input id="streamSavedLink" readonly aria-label="Fester Zuschauer-Link" />
+            <button class="btn icon" id="streamSavedCopy" type="button" title="Link kopieren" aria-label="Link kopieren">
+              <svg class="i"><use href="#i-copy" /></svg>
+            </button>
+          </div>
+          <p class="hint">Bleibt immer gleich – auch nach PC-Neustart. Wer den Link offen hat, ist automatisch dabei, sobald du startest.</p>
+          <button class="btn ghost small" id="streamNewLink" type="button">Neuen Link erzeugen</button>
+        </div>
+
+        <div id="streamLive" class="stack" hidden>
+          <div class="qr-card">
+            <img id="streamQr" alt="QR-Code zum Zuschauen" width="168" height="168" />
+            <div class="qr-meta">
+              <span class="live-pill" id="streamPill"><span class="live-dot"></span><span id="streamStatusText">Live</span></span>
+              <span class="qr-code-text" id="streamCode">------</span>
+              <span class="qr-caption">Mit der Handy-Kamera scannen</span>
+            </div>
+          </div>
+
+          <div class="link-row">
+            <input id="streamLink" readonly aria-label="Zuschauer-Link" />
+            <button class="btn icon" id="streamCopy" type="button" title="Link kopieren" aria-label="Link kopieren">
+              <svg class="i"><use href="#i-copy" /></svg>
+            </button>
+          </div>
+          <p class="hint" id="streamFixedHint" hidden>Fester Link – bleibt auch beim nächsten Mal gleich.</p>
+          <label class="field" id="streamLinkBaseField" hidden>
+            <span>Netzwerk-Adresse</span>
+            <select id="streamLinkBase"></select>
+          </label>
+
+          <p class="notice" id="streamWarn" hidden></p>
+
+          <div>
+            <div class="section-title">Zuschauer <span class="count" id="streamCount">0</span></div>
+            <ul class="users" id="streamViewers"></ul>
+            <p class="empty" id="streamEmpty">Noch niemand da.</p>
+          </div>
+        </div>
+
+        <div class="options">
+          <div class="option">
+            <span>Qualität</span>
+            <div class="segmented" id="streamQuality">
+              <button type="button" data-quality="1440">1440p</button>
+              <button type="button" data-quality="1080">1080p</button>
+              <button type="button" data-quality="720">720p</button>
+            </div>
+          </div>
+          <label class="switch-row">
+            <span>Handys dürfen steuern</span>
+            <input type="checkbox" id="optControl" checked />
+            <span class="switch" aria-hidden="true"></span>
+          </label>
+          <label class="switch-row">
+            <span>Ton auch am PC</span>
+            <input type="checkbox" id="optLocalAudio" checked />
+            <span class="switch" aria-hidden="true"></span>
+          </label>
+        </div>
+
+        <button id="streamStartBtn" class="btn primary block" type="button">
+          <span class="spinner" aria-hidden="true"></span>
+          <span class="btn-label">Stream starten</span>
+        </button>
+        <button id="streamStopBtn" class="btn danger block" type="button" hidden>Stream beenden</button>
+        <p class="hint center" id="streamTabHint"></p>
+      </section>
+
+      <p id="message" class="message" role="status" hidden></p>
+
+      <details class="settings" id="settings">
+        <summary><svg class="i"><use href="#i-gear" /></svg>Server</summary>
+        <label class="field">
+          <span>Server-URL</span>
+          <input id="serverUrl" placeholder="http://localhost:3000" spellcheck="false" autocomplete="url" />
+        </label>
+        <div class="settings-row">
+          <button id="saveServerBtn" class="btn secondary small" type="button">Speichern</button>
+          <button id="testServerBtn" class="btn ghost small" type="button">
+            <span class="spinner" aria-hidden="true"></span>
+            <span class="btn-label">Testen</span>
+          </button>
+        </div>
+        <p id="serverStatus" class="hint"></p>
+      </details>
+    </main>
+    <script src="popup.js"></script>
+  </body>
+</html>

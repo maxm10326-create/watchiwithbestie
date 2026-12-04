@@ -1,0 +1,27 @@
+# Render Blueprint – deployt nur das /server-Verzeichnis als Web Service.
+# Render Dashboard -> "New" -> "Blueprint" -> dieses Repo auswählen.
+services:
+  - type: web
+    name: watch-party-server
+    runtime: node
+    plan: free
+    rootDir: server
+    buildCommand: npm ci --omit=dev
+    startCommand: npm start
+    healthCheckPath: /health
+    autoDeploy: true
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: CORS_ORIGINS
+        value: "chrome-extension://*"
+      - key: LOG_LEVEL
+        value: info
+      # Feste Handy-Links: Render erzeugt das Geheimnis einmalig, danach bleibt es gleich.
+      - key: STREAM_SECRET
+        generateValue: true
+      # Cloudflare TURN (Handys in fremden Netzen) – Render fragt die Werte beim Anlegen ab.
+      - key: CF_TURN_KEY_ID
+        sync: false
+      - key: CF_TURN_API_TOKEN
+        sync: false

@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0e0e11">
+  <meta name="color-scheme" content="dark">
+  <meta name="referrer" content="no-referrer">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <title>Watch Party</title>
+  <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/static/viewer.css">
+  <script src="/static/vendor/socket.io.min.js" defer></script>
+  <script src="/static/viewer.js" defer></script>
+</head>
+<body>
+  <svg class="sprite" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+    <symbol id="i-play" viewBox="0 0 24 24"><path d="M8.2 5.3c0-.8.9-1.3 1.6-.9l9.3 5.8c.7.4.7 1.4 0 1.8l-9.3 5.8c-.7.4-1.6-.1-1.6-.9z" fill="currentColor" stroke="none"/></symbol>
+    <symbol id="i-pause" viewBox="0 0 24 24"><rect x="6.5" y="5" width="4" height="14" rx="1.3" fill="currentColor" stroke="none"/><rect x="13.5" y="5" width="4" height="14" rx="1.3" fill="currentColor" stroke="none"/></symbol>
+    <symbol id="i-back" viewBox="0 0 24 24"><path d="M4.2 12a7.8 7.8 0 1 0 2.3-5.5"/><path d="M4 3.8V8h4.2"/><text x="12.4" y="15.4" font-size="7" font-weight="700" text-anchor="middle" fill="currentColor" stroke="none" font-family="system-ui, sans-serif">10</text></symbol>
+    <symbol id="i-fwd" viewBox="0 0 24 24"><path d="M19.8 12a7.8 7.8 0 1 1-2.3-5.5"/><path d="M20 3.8V8h-4.2"/><text x="11.6" y="15.4" font-size="7" font-weight="700" text-anchor="middle" fill="currentColor" stroke="none" font-family="system-ui, sans-serif">10</text></symbol>
+    <symbol id="i-chat" viewBox="0 0 24 24"><path d="M4 7a3 3 0 0 1 3-3h10a3 3 0 0 1 3 3v7a3 3 0 0 1-3 3h-6.5L6 20.5V17H7a3 3 0 0 1-3-3z"/></symbol>
+    <symbol id="i-chat-off" viewBox="0 0 24 24"><path d="M4 7a3 3 0 0 1 3-3h10a3 3 0 0 1 3 3v7a3 3 0 0 1-3 3h-6.5L6 20.5V17H7a3 3 0 0 1-3-3z"/><path d="M3 3l18 18"/></symbol>
+    <symbol id="i-expand" viewBox="0 0 24 24"><path d="M4 9V6a2 2 0 0 1 2-2h3M15 4h3a2 2 0 0 1 2 2v3M20 15v3a2 2 0 0 1-2 2h-3M9 20H6a2 2 0 0 1-2-2v-3"/></symbol>
+    <symbol id="i-shrink" viewBox="0 0 24 24"><path d="M9 4v3a2 2 0 0 1-2 2H4M20 9h-3a2 2 0 0 1-2-2V4M15 20v-3a2 2 0 0 1 2-2h3M4 15h3a2 2 0 0 1 2 2v3"/></symbol>
+    <symbol id="i-sliders" viewBox="0 0 24 24"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></symbol>
+    <symbol id="i-invite" viewBox="0 0 24 24"><circle cx="10" cy="8" r="3.5"/><path d="M3.5 20a6.5 6.5 0 0 1 13 0M19 8v6M16 11h6"/></symbol>
+    <symbol id="i-close" viewBox="0 0 24 24"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/></symbol>
+    <symbol id="i-mute" viewBox="0 0 24 24"><path d="M4 9.5v5h3.5l4.5 4v-13l-4.5 4z"/><path d="M16 9.5l5 5M21 9.5l-5 5"/></symbol>
+    <symbol id="i-send" viewBox="0 0 24 24"><path d="M5 12h13M13 6.5l5.5 5.5-5.5 5.5"/></symbol>
+    <symbol id="i-shuffle" viewBox="0 0 24 24"><path d="M19.5 10.5A7.5 7.5 0 0 0 6 6.8L4.5 8.5M4.5 4.5v4h4M4.5 13.5A7.5 7.5 0 0 0 18 17.2l1.5-1.7M19.5 19.5v-4h-4"/></symbol>
+    <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8.5" y="8.5" width="11.5" height="11.5" rx="2.5"/><path d="M15.5 8.5V6.5A2.5 2.5 0 0 0 13 4H6.5A2.5 2.5 0 0 0 4 6.5V13a2.5 2.5 0 0 0 2.5 2.5h2"/></symbol>
+    <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="10.5" width="14" height="9.5" rx="2.5"/><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5"/></symbol>
+  </svg>
+
+  <div class="app" id="app" data-screen="join">
+    <!-- Beitreten -->
+    <main class="join" id="join">
+      <div class="join-card">
+        <div class="brand"><span class="brand-dot"></span>Watch Party</div>
+        <h1 id="join-title">Du bist eingeladen</h1>
+        <p class="muted" id="join-sub">Schau mit – ohne Konto, ohne App.</p>
+
+        <button class="avatar-pick" id="join-shuffle" type="button" aria-label="Anderes Profilbild">
+          <span class="avatar avatar-xl" id="join-avatar"></span>
+          <span class="avatar-pick-badge"><svg class="i"><use href="#i-shuffle"/></svg></span>
+        </button>
+
+        <form class="join-form" id="join-form" autocomplete="off">
+          <label class="field">
+            <span>Name <em>(optional)</em></span>
+            <input id="join-name" type="text" maxlength="24" enterkeyhint="go" spellcheck="false">
+          </label>
+          <label class="field" id="join-code-field" hidden>
+            <span>Code vom PC</span>
+            <input id="join-code" type="text" maxlength="6" inputmode="text" autocapitalize="characters" enterkeyhint="go" spellcheck="false" placeholder="z. B. K7QX2M">
+          </label>
+          <button class="btn btn-primary btn-block" id="join-btn" type="submit">Zuschauen</button>
+        </form>
+        <p class="join-error" id="join-error" role="alert"></p>
+        <p class="join-foot">Anonym · Bild &amp; Ton kommen direkt vom PC</p>
+      </div>
+    </main>
+
+    <!-- Zuschauen -->
+    <section class="watch" id="watch" hidden>
+      <div class="stage" id="stage">
+        <video id="video" playsinline webkit-playsinline autoplay muted></video>
+
+        <div class="status" id="status" hidden>
+          <div class="spinner" id="status-spinner"></div>
+          <p class="status-text" id="status-text">Verbinde …</p>
+          <button class="btn btn-soft" id="status-action" type="button" hidden>Neu laden</button>
+        </div>
+
+        <div class="notice" id="notice" hidden></div>
+        <div class="toast" id="toast" aria-live="polite"></div>
+        <div class="peek" id="peek" aria-live="polite"></div>
+        <div class="seek-flash seek-flash-left" id="flash-left">−10 s</div>
+        <div class="seek-flash seek-flash-right" id="flash-right">+10 s</div>
+
+        <button class="unmute" id="unmute" type="button" hidden>
+          <svg class="i"><use href="#i-mute"/></svg><span>Tippen für Ton</span>
+        </button>
+
+        <div class="controls" id="controls">
+          <div class="bar-top">
+            <div class="live" id="live"><span class="live-dot"></span><span id="live-text">Live</span></div>
+            <div class="title" id="title"></div>
+            <div class="faces" id="faces"></div>
+            <button class="icon-btn" id="btn-invite" type="button" aria-label="Einladen"><svg class="i"><use href="#i-invite"/></svg></button>
+            <button class="icon-btn" id="btn-settings" type="button" aria-label="Einstellungen"><svg class="i"><use href="#i-sliders"/></svg></button>
+            <button class="icon-btn" id="btn-fullscreen" type="button" aria-label="Vollbild"><svg class="i"><use href="#i-expand"/></svg></button>
+          </div>
+
+          <div class="bar-mid" id="bar-mid">
+            <button class="round-btn" id="btn-back" type="button" aria-label="10 Sekunden zurück"><svg class="i"><use href="#i-back"/></svg></button>
+            <button class="round-btn round-btn-main" id="btn-play" type="button" aria-label="Abspielen"><svg class="i"><use href="#i-play"/></svg></button>
+            <button class="round-btn" id="btn-fwd" type="button" aria-label="10 Sekunden vor"><svg class="i"><use href="#i-fwd"/></svg></button>
+          </div>
+          <div class="locked" id="locked" hidden><svg class="i"><use href="#i-lock"/></svg>Nur der PC steuert</div>
+
+          <div class="bar-bottom">
+            <span class="time" id="time-current">0:00</span>
+            <input class="seek" id="seek" type="range" min="0" max="0" step="0.1" value="0" aria-label="Position">
+            <span class="time" id="time-total">0:00</span>
+          </div>
+        </div>
+
+        <button class="chat-toggle" id="chat-toggle" type="button" aria-label="Chat ein-/ausblenden">
+          <svg class="i"><use href="#i-chat"/></svg>
+          <span class="badge" id="chat-badge" hidden>0</span>
+        </button>
+      </div>
+
+      <aside class="chat" id="chat" aria-label="Chat">
+        <ol class="messages" id="messages"></ol>
+        <form class="composer" id="composer" autocomplete="off">
+          <span class="avatar avatar-sm" id="me-avatar"></span>
+          <input id="chat-input" type="text" maxlength="300" placeholder="Nachricht …" enterkeyhint="send">
+          <button class="send" id="chat-send" type="submit" aria-label="Senden"><svg class="i"><use href="#i-send"/></svg></button>
+        </form>
+      </aside>
+    </section>
+
+    <!-- Einstellungen -->
+    <div class="sheet" id="sheet-settings" hidden>
+      <div class="sheet-backdrop" data-close></div>
+      <div class="sheet-panel" role="dialog" aria-modal="true" aria-labelledby="settings-title">
+        <div class="sheet-head">
+          <h2 id="settings-title">Einstellungen</h2>
+          <button class="icon-btn" type="button" data-close aria-label="Schließen"><svg class="i"><use href="#i-close"/></svg></button>
+        </div>
+        <div class="profile-row">
+          <button class="avatar-pick avatar-pick-sm" id="settings-shuffle" type="button" aria-label="Anderes Profilbild">
+            <span class="avatar avatar-md" id="settings-avatar"></span>
+            <span class="avatar-pick-badge"><svg class="i"><use href="#i-shuffle"/></svg></span>
+          </button>
+          <input id="settings-name" type="text" maxlength="24" placeholder="Dein Name" spellcheck="false" enterkeyhint="done">
+        </div>
+        <p class="sheet-label">Qualität</p>
+        <div class="segmented" id="quality">
+          <button type="button" data-quality="auto">Auto</button>
+          <button type="button" data-quality="1440">1440p</button>
+          <button type="button" data-quality="1080">1080p</button>
+          <button type="button" data-quality="720">720p</button>
+          <button type="button" data-quality="480">Sparen</button>
+        </div>
+        <dl class="stats" id="stats">
+          <div><dt>Bild</dt><dd id="stat-res">–</dd></div>
+          <div><dt>Datenrate</dt><dd id="stat-rate">–</dd></div>
+          <div><dt>Verzögerung</dt><dd id="stat-latency">–</dd></div>
+          <div><dt>Verbindung</dt><dd id="stat-path">–</dd></div>
+        </dl>
+      </div>
+    </div>
+
+    <!-- Einladen -->
+    <div class="sheet" id="sheet-invite" hidden>
+      <div class="sheet-backdrop" data-close></div>
+      <div class="sheet-panel" role="dialog" aria-modal="true" aria-labelledby="invite-title">
+        <div class="sheet-head">
+          <h2 id="invite-title">Einladen</h2>
+          <button class="icon-btn" type="button" data-close aria-label="Schließen"><svg class="i"><use href="#i-close"/></svg></button>
+        </div>
+        <div class="qr"><img id="invite-qr" alt="QR-Code zum Zuschauen" width="200" height="200"></div>
+        <div class="link-row">
+          <input id="invite-link" type="text" readonly>
+          <button class="btn btn-soft" id="invite-copy" type="button"><svg class="i"><use href="#i-copy"/></svg><span>Kopieren</span></button>
+        </div>
+        <button class="btn btn-primary btn-block" id="invite-share" type="button" hidden>Teilen …</button>
+      </div>
+    </div>
+  </div>
+</body>
+</html>
