@@ -24,6 +24,7 @@ import QRCode from 'qrcode';
 import { Server } from 'socket.io';
 import { customAlphabet, nanoid } from 'nanoid';
 import { attachStreamNamespace } from './stream.js';
+import { attachSyncNamespace } from './sync.js';
 
 const SERVER_DIR = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC_DIR = path.join(SERVER_DIR, 'public');
@@ -94,6 +95,10 @@ export function loadConfig(overrides = {}) {
     streamSecret: process.env.STREAM_SECRET || '',
     // Kurzer Link: Startseite (/) zeigt diesen Stream-Code. Leer = erster PC mit festem Link.
     homeCode: (process.env.HOME_CODE || '').trim(),
+    // Sync-Raum: Web-Push (optional; ohne Angabe aus STREAM_SECRET abgeleitet)
+    vapidPublicKey: (process.env.VAPID_PUBLIC_KEY || '').trim(),
+    vapidPrivateKey: (process.env.VAPID_PRIVATE_KEY || '').trim(),
+    vapidSubject: (process.env.VAPID_SUBJECT || '').trim(),
     ...overrides,
   };
 }
@@ -388,6 +393,17 @@ export async function startServer(overrides = {}) {
 
   app.get(['/w', '/w/:code'], viewerHelmet, sendViewerPage);
 
+  // Sync-Raum: beide schauen in der eigenen App, der Raum hält Zeit, Pause & Chat zusammen.
+  app.get(['/sync', '/s', '/s/:code'], viewerHelmet, (_req, res) => {
+    res.set('Cache-Control', 'no-cache');
+    res.sendFile(path.join(PUBLIC_DIR, 'sync.html'));
+  });
+  // Service Worker (Push-Benachrichtigungen) muss im Wurzelverzeichnis liegen.
+  app.get('/sync-sw.js', viewerHelmet, (_req, res) => {
+    res.set('Cache-Control', 'no-cache');
+    res.type('application/javascript').sendFile(path.join(PUBLIC_DIR, 'sync-sw.js'));
+  });
+
   app.get('/static/vendor/socket.io.min.js', (_req, res) => {
     res.set('Cache-Control', 'public, max-age=86400');
     res.sendFile(SOCKET_IO_CLIENT);
@@ -436,6 +452,7 @@ export async function startServer(overrides = {}) {
       uptimeSeconds: Math.round((Date.now() - startedAt) / 1000),
       rooms: rooms.size,
       streams: streamHub.streams.size,
+      syncRooms: syncHub.rooms.size,
       connections: io.engine.clientsCount,
       serverTime: Date.now(),
     });
@@ -480,6 +497,18 @@ export async function startServer(overrides = {}) {
     codeAlphabet: ROOM_CODE_ALPHABET,
     codeLength: ROOM_CODE_LENGTH,
     createRateLimiter,
+  });
+
+  /* ---------------- Sync-Raum fürs Handy (/sync) ---------------- */
+  const syncHub = attachSyncNamespace(io, {
+    config,
+    log,
+    sanitizeText,
+    sanitizeNickname,
+    normalizeCode: normalizeRoomCode,
+    generateCode: generateRoomCode,
+    createRateLimiter,
+    sendPush: overrides.sendPush,
   });
 
   /* ---------------- Room-Helfer ---------------- */
@@ -1166,6 +1195,7 @@ export async function startServer(overrides = {}) {
     closed = true;
     clearInterval(cleanupTimer);
     streamHub.close();
+    syncHub.close();
     for (const room of rooms.values()) {
       for (const user of room.users.values()) clearUserTimers(user);
     }
@@ -1178,7 +1208,7 @@ export async function startServer(overrides = {}) {
     }
   }
 
-  return { app, io, httpServer, rooms, streams: streamHub.streams, streamHub, port, config, close };
+  return { app, io, httpServer, rooms, streams: streamHub.streams, streamHub, syncHub, port, config, close };
 }
 
 /* ------------------------------------------------------------------ */

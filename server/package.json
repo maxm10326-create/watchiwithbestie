@@ -21,7 +21,8 @@
     "helmet": "^8.3.0",
     "nanoid": "^6.0.2",
     "qrcode": "^1.5.4",
-    "socket.io": "^4.8.4"
+    "socket.io": "^4.8.4",
+    "web-push": "^4.0.0"
   },
   "devDependencies": {
     "socket.io-client": "^4.8.4"

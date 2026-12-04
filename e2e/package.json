@@ -5,9 +5,10 @@
   "type": "module",
   "description": "End-to-End-Tests: Watch-Party (zwei Browser mit Extension) und Handy-Stream (PC-Host + zwei Handys)",
   "scripts": {
-    "test": "node run.mjs && node stream.mjs",
+    "test": "node run.mjs && node stream.mjs && node sync.mjs",
     "party": "node run.mjs",
-    "stream": "node stream.mjs"
+    "stream": "node stream.mjs",
+    "sync": "node sync.mjs"
   },
   "engines": {
     "node": "^24 || ^22"

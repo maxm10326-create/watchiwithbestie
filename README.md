@@ -2,8 +2,9 @@
 
 Eigenständige Watch-Party-Lösung aus **Chrome Extension (Manifest V3)** und **Echtzeit-Backend (Node.js, Express, Socket.io)**. Zwei (oder mehr) Personen schauen über beliebige Distanz synchron Netflix, Amazon Prime Video, YouTube oder HBO Max und chatten dabei – inklusive Floating Reactions, „Schreibt gerade …“-Anzeige und automatischer Drift-Korrektur.
 
-Zwei Modi:
+Drei Modi:
 
+- **Sync-Raum (Handy + Handy, auch iPhone):** Beide schauen in der **eigenen App** (HBO Max, Netflix, Prime, YouTube) – ein Link im Browser hält Start (Countdown), Pause, Zeit und Chat zusammen, mit Mitteilungen, wenn gerade die App offen ist. Kein PC, keine Extension. Details: [Sync-Raum](#-sync-raum-zwei-handys-iphone--android).
 - **Party (Sync):** Jede Person schaut auf ihrem eigenen Rechner mit eigenem Abo. Die Extension überträgt **kein Video**, sondern nur Steuerbefehle (Play/Pause/Zeit) und Chat.
 - **Handy-Stream (Link & QR-Code):** Der PC spielt den Film, bis zu 4 Handys schauen per Link oder QR-Code im Browser zu – ohne App, ohne Konto, anonym – und steuern die Wiedergabe am PC. Bild und Ton kommen per WebRTC in **einem** Stream an und laufen daher am Handy lippensynchron. Details: [Abschnitt 4](#4-handy-stream-per-link--qr-code).
 
@@ -19,8 +20,28 @@ Der Link bleibt immer derselbe. Hängt das Handy über Mobilfunk bei „Stream s
 
 ---
 
+## 📱 Sync-Raum: zwei Handys (iPhone & Android)
+
+**https://watchiwithbestie.onrender.com/sync** – nur der Server muss laufen, sonst nichts.
+
+1. **Raum erstellen** → **Einladen** → Link schicken (WhatsApp, iMessage …). Der Link sieht so aus: `…/s/AB3CDE`.
+2. Oben die App wählen (**HBO Max**, Netflix, Prime, YouTube). Optional den Film-Link eintragen (in der App: Teilen → Link kopieren) – dann öffnet **„Film in HBO Max öffnen“** bei beiden direkt den Film.
+3. Beide stellen den Film in der App auf dieselbe Stelle (Anfang = 0:00) und lassen ihn als **Bild-in-Bild** laufen, damit der Raum sichtbar bleibt.
+4. **Gemeinsam starten** → beide sehen **3 – 2 – 1 – Los!** (mit Ton und Vibration) → bei „Los!“ in der App auf Play.
+5. **Pause** im Raum → der andere bekommt sofort einen Hinweis mit der genauen Zeit („Lena hat bei 42:13 pausiert“) und pausiert auch. **−10 / +10** und **Zeit eintippen** springen für beide, danach **Gemeinsam weiter**.
+6. **Chat** unten – Nachrichten, Pausen und Starts kommen als **Mitteilung**, auch wenn gerade die Streaming-App offen ist (**Mitteilungen → Einschalten**).
+
+**iPhone:** Mitteilungen gibt es bei Safari nur, wenn die Seite auf dem Home-Bildschirm liegt: im Raum **Teilen → Zum Home-Bildschirm**, dann von dort öffnen (geht direkt zurück in den Raum) und **Einschalten** tippen. Ab iOS 16.4.
+
+Warum nicht das Bild übertragen? HBO Max, Netflix und Prime sperren Bildschirmaufnahme und Übertragung (DRM, auf dem iPhone komplett). Der Sync-Raum umgeht das nicht, sondern lässt jeden in der eigenen App schauen – dadurch scharf, ruckelfrei und ohne Datenverbrauch durch Weiterleitung. Mit einem gemeinsamen Konto zählen zwei gleichzeitige Streams; wie viele erlaubt sind, hängt von eurem Abo ab.
+
+Technik: Socket.io-Namespace `/sync`, gemeinsame Server-Uhr (Zeitabgleich gegen die Handy-Uhr), Start immer mit 3 s Vorlauf, Pause/Spulen mit Zeitstempel. Schläft der Render-Server ein, stellt das erste Handy den Raum mit gleichem Code, Film und Zeit wieder her. Web-Push mit VAPID-Schlüsseln, die fest aus `STREAM_SECRET` abgeleitet werden (Abos bleiben über Neustarts gültig); Push geht nur an die bekannten Push-Dienste von Apple, Google, Mozilla und Microsoft.
+
+---
+
 ## Inhalt
 
+1. [Sync-Raum: zwei Handys](#-sync-raum-zwei-handys-iphone--android)
 1. [Features](#features)
 2. [Projektstruktur](#projektstruktur)
 3. [Backend lokal installieren & starten](#1-backend-lokal-installieren--starten)
@@ -62,8 +83,11 @@ watch-party/
 ├── server/                   # ← wird deployt
 │   ├── server.js             # Express + Socket.io + Room-State, QR-Code, /api/info
 │   ├── stream.js             # Handy-Stream: Signalisierung, Steuerung, Chat (/stream)
-│   ├── public/               # Zuschauer-Seite für Handys (/w/CODE)
-│   │   ├── w.html / viewer.js / viewer.css / favicon.svg
+│   ├── sync.js               # Sync-Raum: Raum-Uhr, Countdown, Chat, Web-Push (/sync)
+│   ├── public/               # Seiten für Handys
+│   │   ├── w.html / viewer.js / viewer.css / favicon.svg   # Zuschauer (/w/CODE)
+│   │   ├── sync.html / sync.js / sync.css / sync-sw.js     # Sync-Raum (/sync, /s/CODE)
+│   │   └── sync.webmanifest / icon-*.png                   # Home-Bildschirm (iPhone/Android)
 │   ├── package.json
 │   ├── package-lock.json
 │   ├── .env.example
@@ -81,7 +105,8 @@ watch-party/
 │   └── icons/
 ├── e2e/                      # End-to-End-Tests mit echten Browsern
 │   ├── run.mjs               # Party: zwei Browser mit Extension
-│   └── stream.mjs            # Handy-Stream: PC + zwei Handys (Hoch-/Querformat)
+│   ├── stream.mjs            # Handy-Stream: PC + zwei Handys (Hoch-/Querformat)
+│   └── sync.mjs              # Sync-Raum: iPhone + Android
 └── tools/
     ├── copy-socket-client.mjs   # kopiert lib/socket.io.min.js aus node_modules
     ├── check-extension.mjs      # statische Prüfung der Extension
@@ -352,14 +377,14 @@ git push -u origin main
 
 ## 6. Tests
 
-**Server (39 Integrationstests mit echtem Socket.io-Client):**
+**Server (47 Integrationstests mit echtem Socket.io-Client):**
 
 ```powershell
 cd server
 npm test
 ```
 
-Geprüft werden u. a. helmet-/CORS-Header (auch am Socket.io-Handshake), Raum-Codes, Sync-Events, Heartbeat-Regeln, Buffering-Freeze, Reconnect, Host-Übergabe, URL-Whitelist, Rate-Limits, Origin-Sperre für WebSockets sowie dass die gebündelte `extension/lib/socket.io.min.js` per reinem WebSocket verbindet (wie im Service Worker). Für den Handy-Stream: Zuschauer-Seite samt CSP, QR-Code nur für Zuschauer-Links, Heimnetz-Adressen, TURN-Zugangsdaten, Signalisierung, Steuerung, Sperre, Chat, Qualitätswunsch, PC-Reconnect mit Schlüssel, Ablauf nach Verbindungsverlust, Limit und Entfernen von Handys, fester Link (gleicher Code auch nach Server-Neustart), Warteraum, kurzer Link (Startseite), Chat-Verlauf und Cloudflare-TURN (gegen einen lokalen Mock, inkl. Cache und Ausfall).
+Geprüft werden u. a. helmet-/CORS-Header (auch am Socket.io-Handshake), Raum-Codes, Sync-Events, Heartbeat-Regeln, Buffering-Freeze, Reconnect, Host-Übergabe, URL-Whitelist, Rate-Limits, Origin-Sperre für WebSockets sowie dass die gebündelte `extension/lib/socket.io.min.js` per reinem WebSocket verbindet (wie im Service Worker). Für den Handy-Stream: Zuschauer-Seite samt CSP, QR-Code nur für Zuschauer-Links, Heimnetz-Adressen, TURN-Zugangsdaten, Signalisierung, Steuerung, Sperre, Chat, Qualitätswunsch, PC-Reconnect mit Schlüssel, Ablauf nach Verbindungsverlust, Limit und Entfernen von Handys, fester Link (gleicher Code auch nach Server-Neustart), Warteraum, kurzer Link (Startseite), Chat-Verlauf und Cloudflare-TURN (gegen einen lokalen Mock, inkl. Cache und Ausfall). Für den Sync-Raum: Seiten, Service Worker und Home-Bildschirm-Symbole, Beitritt per Code, Countdown-Start, Pause mit Zeit, Spulen, Titel-Links nur von HBO Max/Netflix/Prime/YouTube, Chat-Bereinigung, Mitteilungen nur an Abwesende, abgelaufene Push-Abos, Push nur an bekannte Push-Dienste, feste Push-Schlüssel, Wiederherstellen nach Server-Neustart und Rate-Limits.
 
 **Extension (statische Prüfung):**
 
@@ -375,10 +400,11 @@ npm install
 npm test
 ```
 
-`npm test` führt beide Tests aus, einzeln: `npm run party` bzw. `npm run stream`.
+`npm test` führt alle drei Tests aus, einzeln: `npm run party`, `npm run stream` bzw. `npm run sync`.
 
 - **Party (`run.mjs`, 17 Schritte):** startet das Backend und eine lokale Fake-Netflix-Seite (`www.netflix.com` wird per `--host-resolver-rules` auf `127.0.0.1` umgeleitet, kein Account nötig) und prüft Raum erstellen/beitreten, Play/Pause/Seek in beide Richtungen, Echo-Freiheit, Drift-Korrektur per Heartbeat, Chat per Enter, Tastatur-Isolation, Typing, Reactions, Emoji-Picker, Reload-Persistenz, automatischer Folgenwechsel und Host-Übergabe.
 - **Handy-Stream (`stream.mjs`, 26 Schritte, inkl. Vollbild, Fernbedienung und Steuerung auf YouTube/HBO Max):** PC mit Extension plus zwei emulierte Handys (Hoch- und Querformat, Touch). Die Tab-Aufnahme selbst braucht einen echten Klick und wird durch ein bewegtes 1440p-Testbild mit Sinuston ersetzt; alles danach ist der echte Code. Geprüft: Handy öffnet den kurzen Link (Startseite) vor dem Start und steigt automatisch ein, Beitritt per Link, Bild **und** Ton im selben Stream, 1440p-Empfang, Latenz, Verbindungsweg, 720p nur für ein Handy, Play/Pause/Doppeltipp-Spulen steuern das Video am PC, Chat mit Ungelesen-Zähler bei ausgeblendetem Chat, Steuer-Sperre, Schwarzbild-Hinweis, Popup mit QR-Code, Abmelden, Stream-Ende mit wartendem Handy, gespeicherter Link + Chat, „Dein fester Link“ im Popup und Neustart mit gleichem Code und Chat-Verlauf.
+- **Sync-Raum (`sync.mjs`, 12 Schritte, ohne Extension):** emuliertes iPhone und Android-Handy. Raum erstellen, Beitritt über den Einladungslink, App wählen, Film-Link, Countdown 3-2-1-Los! auf beiden mit gleicher Uhr, Pause-Hinweis mit Zeit beim anderen, Chat in beide Richtungen, Zeit eintippen und ±10 s, Neu laden ohne Tippen zurück in den Raum, Weiterschauen ab der Pause und keine Konsolenfehler.
 
 - Standard-Browser ist **Microsoft Edge** (`BROWSER_CHANNEL=msedge`). Google Chrome ab Version 137 ignoriert `--load-extension`; nutze dann Edge, Chromium oder „Chrome for Testing“ über `BROWSER_PATH`.
 - Sichtbar ausführen: `$env:HEADED = "1"; npm test`
@@ -439,7 +465,9 @@ Alles auf einmal aus dem Hauptverzeichnis: `npm test` (Server-Tests + Extension-
 | `TURN_TTL_SECONDS` | `21600` | Gültigkeit dieser Zugangsdaten (6 h) |
 | `CF_TURN_KEY_ID` / `CF_TURN_API_TOKEN` | – | Cloudflare TURN: Turn Token ID und API Token ([4.3](#43-handys-in-verschiedenen-netzwerken-anderes-wlan-mobilfunk)). Lässt sich mit `TURN_*` kombinieren. |
 | `HOME_CODE` | – | Stream-Code, den die Startseite (kurzer Link) zeigt. Leer = erster PC mit festem Link seit Serverstart. |
-| `STREAM_SECRET` | eingebauter Wert | Geheimnis, aus dem die festen Stream-Links berechnet werden. Einmal setzen, nie ändern (Render-Blueprint erzeugt es automatisch). |
+| `STREAM_SECRET` | eingebauter Wert | Geheimnis, aus dem die festen Stream-Links (und die Push-Schlüssel des Sync-Raums) berechnet werden. Einmal setzen, nie ändern (Render-Blueprint erzeugt es automatisch). |
+| `VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` | aus `STREAM_SECRET` | Sync-Raum: eigene Web-Push-Schlüssel (optional) |
+| `VAPID_SUBJECT` | `PUBLIC_URL` bzw. GitHub-Repo | Sync-Raum: Absender-Adresse für Web-Push (`https:` oder `mailto:`) |
 
 Raum-Codes bestehen aus 6 Zeichen (Großbuchstaben und Ziffern, ohne die verwechselbaren `0/O` und `1/I`) und werden mit `nanoid` (`customAlphabet`) kollisionsfrei erzeugt.
 
